@@ -1,0 +1,9 @@
+package idv.xchris.twstock.stock.service;
+
+import java.util.Map;
+
+public interface StockCrawlerService {
+     Map<String,Object> executeCrawl(String dateStr);
+     Map<String, Object> executeCrawlDirectlyFromPy(String dateStr);
+     Map<String, Object> executeSyncMaster();
+    }

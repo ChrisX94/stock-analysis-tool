@@ -1,0 +1,215 @@
+package idv.xchris.twstock.stock.service.impl;
+
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+import idv.xchris.twstock.stock.service.StockCrawlerService;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
+import org.springframework.stereotype.Service;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.lang.reflect.Type;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import lombok.extern.slf4j.Slf4j; // 匯入 Lombok 的註解
+
+@Slf4j
+@Service
+public class StockCrawlerServiceImpl implements StockCrawlerService {
+
+    @Autowired
+    private KafkaTemplate<String, String> kafkaTemplate;
+
+    private static final String TOPIC = "stock-fetch-tasks";
+
+    @Value("${stock.python.exe}")
+    private String pythonExe;
+
+    @Value("${stock.daily.price.script.path}")
+    private String dailyPriceScriptPath;
+
+    @Value("${stock.master.script.path}")
+    private String stockMasterScriptPath;
+
+    @Value("${findmind.token}")
+    private String findmindToken;
+
+    @Value("${stock.db.user}")
+    private String dbUser;
+
+    @Value("${stock.db.password}")
+    private String dbPw;
+
+    @Value("${stock.db.host}")
+    private String dbHost;
+
+    @Value("${stock.db.name}")
+    private String dbName;
+
+    private final Gson gson = new Gson(); // 初始化 Gson
+
+    // 注入 CacheManager 手動清除，或是用註解
+    @Autowired
+    private CacheManager cacheManager;
+
+    @Override
+    @Caching(evict = {
+            @CacheEvict(value = "marketSnapshot", allEntries = true),
+            @CacheEvict(value = "stockDetail", allEntries = true)
+    })
+    public Map<String, Object> executeCrawl(String dateStr) {
+        try {
+            // 1. 發送訊息並取得 Future 物件
+            CompletableFuture<SendResult<String, String>> future = kafkaTemplate.send(TOPIC, dateStr, dateStr);
+
+            // 2. 註冊回呼函式 (Callback)，用來印出「共乘」資訊 (MetaData)
+            future.whenComplete((result, ex) -> {
+                if (ex == null) {
+                    RecordMetadata metadata = result.getRecordMetadata();
+                    log.info("✅ Kafka 傳送成功 | Topic: {} | Partition: {} | Offset: {} | Date: {}",
+                            metadata.topic(),
+                            metadata.partition(),
+                            metadata.offset(),
+                            dateStr);
+                } else {
+                    log.error("❌ Kafka 傳送失敗 | Date: {} | Error: {}", dateStr, ex.getMessage());
+                }
+            });
+
+            // 3. 設定逾時等待 (防止 Kafka 斷線導致 API 卡死)
+            future.get(5, TimeUnit.SECONDS);
+
+            return Map.of(
+                    "status", "success",
+                    "date", dateStr,
+                    "message", "任務已送出，Redis 舊快取已失效"
+            );
+        } catch (Exception e) {
+            log.error("❌ Kafka 連線異常: {}", e.getMessage());
+            return Map.of("status", "error", "message", "Kafka 發送超時或異常");
+        }
+    }
+
+
+//  Execute directly from Python
+    @Override
+    public Map<String, Object> executeCrawlDirectlyFromPy(String dateStr) {
+        Map<String, Object> finalResult = new HashMap<>();
+        try {
+            List<String> command = new ArrayList<>();
+            command.add(pythonExe);
+            command.add(dailyPriceScriptPath);
+            command.add(dateStr);
+            command.add(dbUser);
+            command.add(dbPw);
+            command.add(dbHost);
+            command.add(dbName);
+
+            if (command.contains(null)) {
+                throw new RuntimeException("發現參數中有 NULL 值，請檢查 application.properties！");
+            }
+
+            ProcessBuilder pb = new ProcessBuilder(command);
+            pb.redirectErrorStream(true);
+
+            Process process = pb.start();
+
+            String lastLine = "";
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), "UTF-8"))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!line.trim().isEmpty()) {
+                        lastLine = line;
+                    }
+                    System.out.println("[來自 Python 的訊息]: " + line);
+                }
+            }
+
+            int exitCode = process.waitFor();
+            System.out.println("Python 執行結束，Exit Code: " + exitCode);
+
+            // 定義 Gson 轉換的型別 (Map<String, Object>)
+            Type mapType = new TypeToken<Map<String, Object>>(){}.getType();
+
+            if (exitCode == 0 && !lastLine.isEmpty()) {
+                // 使用 Gson 將最後一行的 JSON 字串轉為 Map
+                return gson.fromJson(lastLine, mapType);
+            } else {
+                finalResult.put("status", "error");
+                finalResult.put("message", "Python 執行失敗或未回傳 JSON。退出碼: " + exitCode);
+                return finalResult;
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            finalResult.put("status", "error");
+            finalResult.put("message", "Java 異常: " + e.getMessage());
+            return finalResult;
+        }
+    }
+
+    @Override
+    public Map<String, Object> executeSyncMaster() {
+        Map<String, Object> finalResult = new HashMap<>();
+        List<String> command = new ArrayList<>();
+        command.add(pythonExe);
+        command.add(stockMasterScriptPath);
+        command.add(findmindToken); // 維持你的順序: sys.argv[1]
+        command.add(dbUser);        // sys.argv[2]
+        command.add(dbPw);          // sys.argv[3]
+        command.add(dbHost);        // sys.argv[4]
+        command.add(dbName);        // sys.argv[5]
+
+        log.info("🚀 準備執行同步主檔腳本: {}", String.join(" ", command));
+
+        try {
+            ProcessBuilder pb = new ProcessBuilder(command);
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
+
+            String lastLine = "";
+            // 讀取輸出，但我們只關心最後一行
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), "UTF-8"))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    log.info("[Python Raw Log]: {}", line);
+                    if (!line.trim().isEmpty()) {
+                        lastLine = line; // 持續更新，最後會留在 JSON 那一行
+                    }
+                }
+            }
+
+            int exitCode = process.waitFor();
+            log.info("🏁 Python 執行結束，Exit Code: {}", exitCode);
+
+            String jsonOutput = lastLine.trim();
+
+            // 判斷最後一行是否為有效的 JSON 物件
+            if (jsonOutput.startsWith("{") && jsonOutput.endsWith("}")) {
+                Type mapType = new TypeToken<Map<String, Object>>(){}.getType();
+                return gson.fromJson(jsonOutput, mapType);
+            } else {
+                finalResult.put("status", "error");
+                finalResult.put("message", "格式錯誤: " + jsonOutput);
+                return finalResult;
+            }
+
+        } catch (Exception e) {
+            log.error("❌ Java 呼叫 Python 發生異常: {}", e.getMessage());
+            finalResult.put("status", "error");
+            finalResult.put("message", "Java 異常: " + e.getMessage());
+            return finalResult;
+        }
+    }
+}

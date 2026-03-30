@@ -1,0 +1,82 @@
+
+services:
+  mysql:
+    image: 'mysql:8.0'
+    container_name: stock_mysql
+    environment:
+      MYSQL_DATABASE: stock_db
+      MYSQL_ROOT_PASSWORD: Hammer49
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: stock_kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # 關鍵修正點 1：定義 INTERNAL 和 EXTERNAL 兩個標籤
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      # 關鍵修正點 2：對應上面的標籤 (INTERNAL 給 Docker 內，EXTERNAL 給你本機 Java)
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://stock_kafka:29092,EXTERNAL://127.0.0.1:9092
+      # 關鍵修正點 3：指定內部通訊用標籤
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+  redis:
+    image: redis:7.0
+    container_name: stock_redis
+    ports:
+    - "6379:6379"
+
+
+#  # Java API 服務
+#  api-service:
+#    build: .
+#    container_name: stock_api
+#    ports:
+#      - "8087:8087"
+#    depends_on:
+#      - mysql
+#      - kafka
+#    environment:
+#      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+#      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3307/stock_db
+
+  # 🚀 新增 Python Worker 服務
+  crawler-worker:
+    build:
+      context: ./crawler_service  # 指向你 Python 程式碼的資料夾
+    container_name: stock_worker
+    restart: always             # 關鍵！當掉或重啟電腦都會自動活過來
+    depends_on:
+      - kafka                   # 確保 Kafka 站起來了才啟動 Python
+      - mysql
+    environment:
+      # ⚠️ 注意：在 Docker 內部通訊，地址要改用「服務名稱」
+      - KAFKA_BOOTSTRAP_SERVERS=stock_kafka:29092
+      - DB_HOST=stock_mysql
+      - DB_PORT=3306         # 💡 關鍵：內部互連一定要用 3306
+      - DB_USER=root
+      - DB_PASSWORD=Hammer49
+      - DB_NAME=stock_db
+    volumes:
+      - ./crawler_service:/app   # 掛載程式碼，方便你改代碼不用重新 build
+    working_dir: /app
+volumes:
+  mysql_data:
+#  kafka_data:

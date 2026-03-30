@@ -1,0 +1,7 @@
+pandas
+FinMind
+pymysql
+SQLAlchemy
+requests
+tqdm
+confluent-kafka
