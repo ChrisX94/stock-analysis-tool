@@ -2,6 +2,7 @@ package idv.xchris.twstock.stock.controller;
 
 import idv.xchris.twstock.common.ApiResponse;
 import idv.xchris.twstock.stock.dto.PageResult;
+import idv.xchris.twstock.stock.dto.StockQuoteWithInfoDto;
 import idv.xchris.twstock.stock.model.StockDailyQuote;
 import idv.xchris.twstock.stock.model.StockMaster;
 import idv.xchris.twstock.stock.service.StockQueryService;
@@ -36,7 +37,7 @@ public class StockController {
     }
 
     @GetMapping("/quotes/{date}")
-    public ApiResponse<PageResult<StockDailyQuote>> getQuotesByDate(
+    public ApiResponse<PageResult<StockQuoteWithInfoDto>> getQuotesByDate(
             @PathVariable String date,
             @RequestParam(defaultValue = "vol") String sort,
             @RequestParam(defaultValue = "descending") String dir,
@@ -46,10 +47,9 @@ public class StockController {
         // 基本合法性檢查
         if (page < 1) page = 1;
         if (size > 100) size = 100; // 防止有人惡意傳 size=9999 操壞資料庫
-
-
+        System.out.println(page);
         // 呼叫 Service 取得封裝好的分頁結果
-        PageResult<StockDailyQuote> result = stockQueryService.getMarketQuoteByDate(date, sort, dir, page, size);
+        PageResult<StockQuoteWithInfoDto> result = stockQueryService.getMarketQuoteByDate(date, sort, dir, page, size);
         return ApiResponse.success(result);
     }
 }

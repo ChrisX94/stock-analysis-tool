@@ -2,6 +2,7 @@ package idv.xchris.twstock.stock.service.impl;
 
 import idv.xchris.twstock.stock.dao.StockDailyQuoteDao;
 import idv.xchris.twstock.stock.dto.PageResult;
+import idv.xchris.twstock.stock.dto.StockQuoteWithInfoDto;
 import idv.xchris.twstock.stock.model.StockDailyQuote;
 import idv.xchris.twstock.stock.model.StockMaster;
 import idv.xchris.twstock.stock.repository.StockMasterRepository;
@@ -58,25 +59,28 @@ public class StockQueryServiceImpl implements StockQueryService {
             value = "marketSnapshot",
             key = "#date + '-' + #sort + '-' + #dir + '-' + #page + '-' + #size"
     )
-    public PageResult<StockDailyQuote> getMarketQuoteByDate(String date, String sort, String dir, Integer page, Integer size) {
+    public PageResult<StockQuoteWithInfoDto> getMarketQuoteByDate(String date, String sort, String dir, Integer page, Integer size) {
         System.out.println("🚀 [Cache Miss] 從資料庫抓取市場快照: " + date);
         // 1. 計算位移量 (Offset)
         Integer offset = (page - 1) * size;
 
         // 2. 向 DAO 拿「這一頁」的資料清單
         // 注意：這裡傳入的是 limit 和 offset
-        List<StockDailyQuote> content = quoteDAO.getMarketQuotesByDate(date, sort, dir, size, offset);
+        List<StockQuoteWithInfoDto> content = quoteDAO.getMarketQuotesByDate(date, sort, dir, size, offset);
 
         // 3. 向 DAO 拿「總筆數」
         long total = quoteDAO.countQuotesByDate(date);
 
         // 4. 把兩樣東西裝進 PageResult
-        PageResult<StockDailyQuote> pageResult = new PageResult<>();
+        PageResult<StockQuoteWithInfoDto> pageResult = new PageResult<>();
         pageResult.setContent(content);
         pageResult.setTotal(total);
         pageResult.setPage(page);
         pageResult.setSize(size);
-        return pageResult;
+//        int totalPages = (int) Math.ceil((double) total / size);
+//        pageResult.setTotalPages(totalPages);
+//        return pageResult;
+         return PageResult.of(content, page, size, total);
     }
 
 }

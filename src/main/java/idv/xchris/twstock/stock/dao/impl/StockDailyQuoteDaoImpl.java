@@ -1,12 +1,16 @@
 package idv.xchris.twstock.stock.dao.impl;
 
 import idv.xchris.twstock.stock.dao.StockDailyQuoteDao;
+import idv.xchris.twstock.stock.dto.StockQuoteWithInfoDto;
+import idv.xchris.twstock.stock.enums.StockSortDir;
+import idv.xchris.twstock.stock.enums.StockSortColumn;
 import idv.xchris.twstock.stock.model.StockDailyQuote;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Repository
@@ -31,58 +35,42 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
     /**
      * 取得特定日期所有股票的行情 (例如：查看今天的漲跌幅排行榜)
      */
-    public List<StockDailyQuote> getMarketQuotesByDate(String date, String sort, String dir,Integer limit, Integer offset) {
-        String sortColumn;
-        switch (sort.toLowerCase()) {
-            case "id":
-                sortColumn = "stock_id";
-                break;
-            case "volume":
-                sortColumn = "trade_volume";
-                break;
-            case "count":
-                sortColumn = "transaction_count";
-                break;
-            case "value":
-                sortColumn = "trade_value";
-                break;
-            case "open":
-                sortColumn = "open_price";
-                break;
-            case "high":
-                sortColumn = "high_price";
-                break;
-            case "low":
-                sortColumn = "low_price";
-                break;
-            case "close":
-                sortColumn = "close_price";
-                break;
-            case "change":
-                sortColumn = "price_change";
-                break;
-            case "pe":
-                sortColumn = "pe_ratio";
-                break;
-            default:
-                // 預設排序欄位，防止傳入非法字串
-                sortColumn = "trade_volume";
-        }
 
-        String sortDir = "DESC";
-        if (dir.equals("ascending")) {
-            sortDir = "ASC";
-        }
-
+    public List<StockQuoteWithInfoDto> getMarketQuotesByDate(String date, String sort, String dir, Integer limit, Integer offset) {
+        String sortColumn = StockSortColumn.fromAlias(sort);
+        String safeDir = StockSortDir.fromAlias(dir);
         String sql = String.format(
-                "SELECT * FROM stock_daily_quotes WHERE trade_date = ? " +
-                        "ORDER BY %s %s " +
-                        "LIMIT ? OFFSET ?", sortColumn, sortDir);
+                "SELECT " +
+                        "  q.trade_date, q.stock_id, m.stock_name, m.category, " +
+                        "  q.trade_volume, q.transaction_count, q.trade_value, " +
+                        "  q.open_price, q.high_price, q.low_price, q.close_price, " +
+                        "  q.price_change, q.pe_ratio " +
+                        "FROM stock_daily_quotes q " +
+                        "INNER JOIN stock_master m ON q.stock_id = m.stock_id " + // 關鍵：關聯 Master 表
+                        "WHERE q.trade_date = ? " +
+                        "ORDER BY q.%s %s " + // 注意：排序建議加上表別名 q. 防止欄位衝突
+                        "LIMIT ? OFFSET ?",
+                sortColumn, safeDir
+        );
 
-        return jdbcTemplate.query(sql,
-                new BeanPropertyRowMapper<>(StockDailyQuote.class),
-                date, limit, offset);
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> StockQuoteWithInfoDto.builder()
+                    .tradeDate(rs.getObject("trade_date", LocalDate.class))
+                    .stockId(rs.getString("stock_id"))
+                    .stockName(rs.getString("stock_name"))   // 來自 JOIN
+                    .category(rs.getString("category"))      // 來自 JOIN
+                    .tradeVolume(rs.getLong("trade_volume"))
+                    .transactionCount(rs.getInt("transaction_count"))
+                    .tradeValue(rs.getBigDecimal("trade_value"))
+                    .openPrice(rs.getBigDecimal("open_price"))
+                    .highPrice(rs.getBigDecimal("high_price"))
+                    .lowPrice(rs.getBigDecimal("low_price"))
+                    .closePrice(rs.getBigDecimal("close_price"))
+                    .priceChange(rs.getBigDecimal("price_change"))
+                    .peRatio(rs.getBigDecimal("pe_ratio"))
+                    .build(), date, limit, offset);
     }
+
 
     /**
      * 根據日期查詢總筆數
