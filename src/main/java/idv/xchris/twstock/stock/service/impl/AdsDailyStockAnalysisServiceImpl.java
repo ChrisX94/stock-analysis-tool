@@ -71,7 +71,7 @@ public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisSe
      */
     private StockRightSideStrategyDto convertToDto(AdsDailyStockAnalysis vo) {
         return StockRightSideStrategyDto.builder()
-                .tradDate(vo.getTradDate())
+                .tradDate(vo.getTradeDate())
                 .stockId(vo.getStockId())
                 .stockName(vo.getStockName())
                 .industry(vo.getIndustry())

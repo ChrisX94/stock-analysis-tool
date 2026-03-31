@@ -17,7 +17,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class AdsDailyStockAnalysis {
     private Long id;
-    private LocalDate tradDate;      // 交易日期
+    private LocalDate tradeDate;      // 交易日期
     private String stockId;          // 證券代號
     private String stockName;        // 證券名稱
     private String industry;         // 產業分類

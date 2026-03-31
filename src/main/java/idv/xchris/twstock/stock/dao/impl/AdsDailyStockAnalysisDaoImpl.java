@@ -89,7 +89,7 @@ public class AdsDailyStockAnalysisDaoImpl implements AdsDailyStockAnalysisDao {
 
         // 過濾條件
         sql.append("WHERE trade_date = ? ");
-        sql.append("  AND close_price BETWEEN 55 AND 2000 ");
+//        sql.append("  AND close_price BETWEEN 55 AND 2000 ");
         sql.append("  AND ( ");
         sql.append("      (price_change < 0 AND final_vol_chg_pct > 1.0 AND prev_price_chg > 0) ");
         sql.append("      OR (price_change >= 0 AND final_vol_chg_pct < -0.3) ");
@@ -104,7 +104,7 @@ public class AdsDailyStockAnalysisDaoImpl implements AdsDailyStockAnalysisDao {
 
     @Override
     public List<AdsDailyStockAnalysis> getAnalysisByDate(String targetDate){
-        String sql = "SELECT * FROM ads_daily_stock_analysis WHERE trade_date = ? ORDER BY tick_size ";
+        String sql = "SELECT * FROM ads_daily_stock_analysis WHERE trade_date = ? ORDER BY tick_size, close_price ";
         return jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(AdsDailyStockAnalysis.class), targetDate);
     }
 
