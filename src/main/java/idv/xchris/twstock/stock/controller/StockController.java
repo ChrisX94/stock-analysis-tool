@@ -3,7 +3,6 @@ package idv.xchris.twstock.stock.controller;
 import idv.xchris.twstock.common.ApiResponse;
 import idv.xchris.twstock.stock.dto.PageResult;
 import idv.xchris.twstock.stock.dto.StockQuoteWithInfoDto;
-import idv.xchris.twstock.stock.model.StockDailyQuote;
 import idv.xchris.twstock.stock.model.StockMaster;
 import idv.xchris.twstock.stock.service.StockQueryService;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -23,6 +23,7 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
      * 取得特定股票最近的 K 線資料 (例如 60 根)
      * 這是 Swift 端畫圖最需要的數據
      */
+    @Override
     public List<StockDailyQuote> getHistoryQuotes(String stockId, Integer limit) {
         String sql = "SELECT * FROM stock_daily_quotes WHERE stock_id = ? " +
                 "ORDER BY trade_date DESC LIMIT ?";
@@ -35,7 +36,7 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
     /**
      * 取得特定日期所有股票的行情 (例如：查看今天的漲跌幅排行榜)
      */
-
+    @Override
     public List<StockQuoteWithInfoDto> getMarketQuotesByDate(String date, String sort, String dir, Integer limit, Integer offset) {
         String sortColumn = StockSortColumn.fromAlias(sort);
         String safeDir = StockSortDir.fromAlias(dir);
@@ -77,6 +78,7 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
      * @param date 交易日期 (String)
      * @return 該日期的資料總筆數
      */
+    @Override
     public long countQuotesByDate(String date) {
         // 使用 COUNT(*) 查詢該條件下的總行數
         String sql = "SELECT COUNT(*) FROM stock_daily_quotes WHERE trade_date = ?";

@@ -77,6 +77,7 @@ public class StockQueryServiceImpl implements StockQueryService {
         pageResult.setTotal(total);
         pageResult.setPage(page);
         pageResult.setSize(size);
+        // 下面等同return
 //        int totalPages = (int) Math.ceil((double) total / size);
 //        pageResult.setTotalPages(totalPages);
 //        return pageResult;
