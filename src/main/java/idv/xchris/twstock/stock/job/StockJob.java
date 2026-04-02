@@ -2,6 +2,9 @@ package idv.xchris.twstock.stock.job;
 
 import idv.xchris.twstock.stock.service.AdsDailyStockAnalysisService;
 import idv.xchris.twstock.stock.service.StockCrawlerService;
+import idv.xchris.twstock.user.model.User;
+import idv.xchris.twstock.user.service.UserService;
+import idv.xchris.twstock.util.TelegramNotifyApp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
@@ -12,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -24,6 +28,10 @@ public class StockJob {
     private StockCrawlerService stockCrawlerService;
     @Autowired
     private AdsDailyStockAnalysisService stockAnalysisService;
+    @Autowired
+    private TelegramNotifyApp telegramNotifyApp;
+    @Autowired
+    private UserService userService;
 
 
     @Scheduled(cron = "0 15 15 * * MON-FRI")
@@ -35,20 +43,26 @@ public class StockJob {
     public void autoFetchDailyStock() {
         String today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         log.info("⏰ [定時任務啟動] 準備派發今日抓取任務並清除舊快取: {}", today);
-
+        String TelMsg;
         try {
             kafkaTemplate.send("stock-fetch-tasks", today, today).get(5, TimeUnit.SECONDS);
             log.info("🚀 [定時任務成功] 日期 {} 已送入 Kafka", today);
+            TelMsg = " [定時任務成功] 日期" + today+ "已送入 Kafka" ;
         } catch (Exception e) {
             log.error("❌ [定時任務失敗] 無法送入 Kafka: {}", e.getMessage());
+            TelMsg = "[定時任務失敗] 無法送入 Kafka: " + today+ "||" +  e.getMessage() ;
         }
+        sendTelMsg(TelMsg);
+
     }
     @Scheduled(cron = "0 0 15 * * MON-FRI")
     public void syncStockMaster(){
         Map<String, Object> result = stockCrawlerService.executeSyncMaster();
         log.info(result.get("status").toString());
+        sendTelMsg(result.get("status").toString());
+
     }
-    @Scheduled(cron = "0 30 15 * * MON-FRI")
+    @Scheduled(cron = "0 20 15 * * MON-FRI")
     public void syncStockAnalysis(){
         String today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         Map<String, Object> result = stockAnalysisService.rightSideStrategy(today);
@@ -57,6 +71,23 @@ public class StockJob {
         String count = result.get("count").toString();
         String message = result.get("message").toString();
         log.info("syncStockAnalysis Executed Status:[{}], Date:[{}], count:[{}], message:[{}]", status, targetDate, count, message);
+        String msg = String.format(
+                "步執行報告\n" +
+                        "狀態：[%s]," +
+                        "日期：[%s]\n" +
+                        "數量：[%s]\n" +
+                        "訊息：[%s]",
+                status, targetDate, count, message);
+        sendTelMsg(msg);
+    }
+
+    private void sendTelMsg(String msg) {
+        List<User> users = userService.findAll();
+        for (User user : users) {
+            if(user != null) {
+                telegramNotifyApp.sendMessage(user.getTelegramId(), msg);
+            }
+        }
     }
 
 

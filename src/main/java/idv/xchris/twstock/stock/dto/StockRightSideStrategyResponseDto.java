@@ -7,14 +7,13 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class StockRightSideStrategyDto {
-    private LocalDate tradDate;      // 交易日期
+public class StockRightSideStrategyResponseDto {
+    private LocalDate tradeDate;      // 交易日期
     private String stockId;          // 證券代號
     private String stockName;        // 證券名稱
     private String industry;         // 產業分類

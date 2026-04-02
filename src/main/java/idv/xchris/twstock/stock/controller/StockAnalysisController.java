@@ -1,10 +1,17 @@
 package idv.xchris.twstock.stock.controller;
 
 import idv.xchris.twstock.common.ApiResponse;
-import idv.xchris.twstock.stock.dto.StockRightSideStrategyDto;
+import idv.xchris.twstock.stock.dto.StockRightSideStrategyRequestDto;
+import idv.xchris.twstock.stock.dto.StockRightSideStrategyResponseDto;
+import idv.xchris.twstock.stock.enums.StockSignal;
+import idv.xchris.twstock.stock.enums.StockTick;
 import idv.xchris.twstock.stock.service.AdsDailyStockAnalysisService;
+import idv.xchris.twstock.user.service.UserService;
+import idv.xchris.twstock.util.TelegramMessageUtils;
+import idv.xchris.twstock.util.TelegramNotifyApp;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+
 
 import java.util.List;
 import java.util.Map;
@@ -14,6 +21,10 @@ import java.util.Map;
 public class StockAnalysisController {
     @Autowired
     private AdsDailyStockAnalysisService analysisService;
+    @Autowired
+    UserService userService;
+    @Autowired
+    private TelegramNotifyApp notifyApp;
 
     // /api/stockAnalysis/rssExecuted?targetDate=20260330
     @GetMapping("/rssExecuted")
@@ -25,10 +36,36 @@ public class StockAnalysisController {
     }
 
     @GetMapping("/getRSS/{targeDate}")
-    public ApiResponse<List<StockRightSideStrategyDto>> getRightSideStrategyList(
+    public ApiResponse<List<StockRightSideStrategyResponseDto>> getRightSideStrategyList(
             @PathVariable String targeDate
     ){
-        List<StockRightSideStrategyDto> data = analysisService.getRightSideStrategyList(targeDate);
+        List<StockRightSideStrategyResponseDto> data = analysisService.getRightSideStrategyList(targeDate);
+        List<String> sendList = userService.getTelegramIdList();
+        // 先暫時關掉telegram
+//        if (data != null && !data.isEmpty()) {
+//            // 設定每幾筆資料傳送一次訊息
+//            int batchSize = 10;
+//            for (int i = 0; i < data.size(); i += batchSize) {
+//                // 取得子清單
+//                List<StockRightSideStrategyResponseDto> batch = data.subList(i, Math.min(i + batchSize, data.size()));
+//
+//                String msg = TelegramMessageUtils.buildStockDetailedCard(batch);
+//                for(String telegramId : sendList) {
+//                    notifyApp.sendMessage(telegramId, msg);
+//                    try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+//                }
+//            }
+//        } else {
+//            notifyApp.sendMessage("6084552826", "查無 " + targeDate + " 的符合標的。 發送失敗");
+//        }
+        return ApiResponse.success(data);
+    }
+
+    @PostMapping("/search")
+    public ApiResponse<List<StockRightSideStrategyResponseDto>> search(
+            @RequestBody StockRightSideStrategyRequestDto params
+            ){
+        List<StockRightSideStrategyResponseDto> data = analysisService.findRightSideStrategyList(params);
         return ApiResponse.success(data);
     }
 

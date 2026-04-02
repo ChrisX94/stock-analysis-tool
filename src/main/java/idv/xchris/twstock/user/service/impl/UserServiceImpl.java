@@ -6,6 +6,7 @@ import idv.xchris.twstock.user.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -19,5 +20,12 @@ public class UserServiceImpl implements UserService {
         User user = userRepo.findByUsername(username).orElse(null);
         return user;
     }
-
+    @Override
+    public List<User> findAll() {
+        return userRepo.findAll();
+    }
+    @Override
+    public List<String> getTelegramIdList() {
+        return userRepo.getTelegramIdList();
+    }
 }

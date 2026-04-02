@@ -26,6 +26,9 @@ public class User {
     @Column(name = "email", length = 225)
     private String email;
 
+    @Column(name = "telegram_id", length = 50)
+    private String telegramId;
+
     @Column(name = "password_hash", length = 225 )
     private String passwordHash;
 

@@ -1,7 +1,10 @@
 package idv.xchris.twstock.stock.service.impl;
 
 import idv.xchris.twstock.stock.dao.AdsDailyStockAnalysisDao;
-import idv.xchris.twstock.stock.dto.StockRightSideStrategyDto;
+import idv.xchris.twstock.stock.dto.StockRightSideStrategyRequestDto;
+import idv.xchris.twstock.stock.dto.StockRightSideStrategyResponseDto;
+import idv.xchris.twstock.stock.enums.StockSignal;
+import idv.xchris.twstock.stock.enums.StockTick;
 import idv.xchris.twstock.stock.model.AdsDailyStockAnalysis;
 import idv.xchris.twstock.stock.service.AdsDailyStockAnalysisService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,24 +57,38 @@ public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisSe
      * 取得特定日期的右側交易策略選股結果
      */
     @Override
-    public List<StockRightSideStrategyDto> getRightSideStrategyList(String targetDate) {
+    public List<StockRightSideStrategyResponseDto> getRightSideStrategyList(String targetDate) {
         // 1. 從 DAO 取得 VO 列表
         List<AdsDailyStockAnalysis> analysisList = analysisDao.getAnalysisByDate(targetDate);
         // 2. 將 VO 轉換為 DTO 輸出
-        List<StockRightSideStrategyDto> list = new ArrayList<>();
+        List<StockRightSideStrategyResponseDto> list = new ArrayList<>();
         for (AdsDailyStockAnalysis vo : analysisList) {
-            StockRightSideStrategyDto dto = convertToDto(vo);
+            StockRightSideStrategyResponseDto dto = convertToDto(vo);
             list.add(dto);
         }
         return list;
     }
 
+    public List<StockRightSideStrategyResponseDto> findRightSideStrategyList(StockRightSideStrategyRequestDto reqParam) {
+        List<StockRightSideStrategyResponseDto> list = new ArrayList<>();
+        String tradeDate = reqParam.getTradeDate();
+        String stockIdOrStockName = reqParam.getStockIdOrStockName();
+        String industry = reqParam.getIndustry();
+        StockSignal signal = reqParam.getSignal();
+        StockTick tickSize = reqParam.getTickSize();
+        List<AdsDailyStockAnalysis> analysisList = analysisDao.findStockAnalysis(tradeDate, stockIdOrStockName, industry, signal, tickSize);
+        List<StockRightSideStrategyResponseDto> data = analysisList.stream()
+                .map(vo -> convertToDto(vo)).collect(Collectors.toList());
+
+        return data;
+    }
+
     /*
     * VO 轉 DTO 的私有方法
      */
-    private StockRightSideStrategyDto convertToDto(AdsDailyStockAnalysis vo) {
-        return StockRightSideStrategyDto.builder()
-                .tradDate(vo.getTradeDate())
+    private StockRightSideStrategyResponseDto convertToDto(AdsDailyStockAnalysis vo) {
+        return StockRightSideStrategyResponseDto.builder()
+                .tradeDate(vo.getTradeDate())
                 .stockId(vo.getStockId())
                 .stockName(vo.getStockName())
                 .industry(vo.getIndustry())
