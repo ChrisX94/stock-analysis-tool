@@ -79,4 +79,6 @@ services:
     working_dir: /app
 volumes:
   mysql_data:
-#  kafka_data:
+    driver: local  # 確保 MySQL 的資料會持久化在你的硬碟
+  kafka_data:
+    driver: local  # 修正點：把註解拿掉並補上 driver 定義

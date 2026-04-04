@@ -1,13 +1,11 @@
 package idv.xchris.twstock.stock.controller;
 
 import idv.xchris.twstock.common.ApiResponse;
+import idv.xchris.twstock.common.PageResult;
 import idv.xchris.twstock.stock.dto.StockRightSideStrategyRequestDto;
 import idv.xchris.twstock.stock.dto.StockRightSideStrategyResponseDto;
-import idv.xchris.twstock.stock.enums.StockSignal;
-import idv.xchris.twstock.stock.enums.StockTick;
 import idv.xchris.twstock.stock.service.AdsDailyStockAnalysisService;
 import idv.xchris.twstock.user.service.UserService;
-import idv.xchris.twstock.util.TelegramMessageUtils;
 import idv.xchris.twstock.util.TelegramNotifyApp;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -36,10 +34,12 @@ public class StockAnalysisController {
     }
 
     @GetMapping("/getRSS/{targeDate}")
-    public ApiResponse<List<StockRightSideStrategyResponseDto>> getRightSideStrategyList(
-            @PathVariable String targeDate
+    public ApiResponse<PageResult<StockRightSideStrategyResponseDto>> getRightSideStrategyList(
+            @PathVariable String targeDate,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "20") Integer size
     ){
-        List<StockRightSideStrategyResponseDto> data = analysisService.getRightSideStrategyList(targeDate);
+        PageResult<StockRightSideStrategyResponseDto> data = analysisService.getRightSideStrategyList(targeDate, page, size);
         List<String> sendList = userService.getTelegramIdList();
         // 先暫時關掉telegram
 //        if (data != null && !data.isEmpty()) {
@@ -62,10 +62,10 @@ public class StockAnalysisController {
     }
 
     @PostMapping("/search")
-    public ApiResponse<List<StockRightSideStrategyResponseDto>> search(
+    public ApiResponse<PageResult<StockRightSideStrategyResponseDto>> search(
             @RequestBody StockRightSideStrategyRequestDto params
             ){
-        List<StockRightSideStrategyResponseDto> data = analysisService.findRightSideStrategyList(params);
+        PageResult<StockRightSideStrategyResponseDto> data = analysisService.findRightSideStrategyList(params);
         return ApiResponse.success(data);
     }
 

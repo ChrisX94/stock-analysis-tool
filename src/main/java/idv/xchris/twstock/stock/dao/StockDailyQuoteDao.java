@@ -8,5 +8,6 @@ import java.util.List;
 public interface StockDailyQuoteDao {
     List<StockDailyQuote> getHistoryQuotes(String stockId, Integer limit);
     long countQuotesByDate(String date);
-    List<StockQuoteWithInfoDto> getMarketQuotesByDate(String date, String sort, String dir,Integer limit, Integer offset);
+    List<StockQuoteWithInfoDto> getMarketQuotesByDate(String date, String sort, String dir);
+    List<StockQuoteWithInfoDto> getMarketQuotesByDate(String date);
 }

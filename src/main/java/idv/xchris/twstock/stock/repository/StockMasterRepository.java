@@ -10,5 +10,4 @@ import java.util.List;
 public interface StockMasterRepository extends JpaRepository<StockMaster, String> {
     // 透過 JPA 自動生成的查詢
     List<StockMaster> findByCategory(String category);
-    List<StockMaster> findByStockNameContaining(String keyword);
 }

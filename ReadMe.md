@@ -17,9 +17,16 @@
 確保 Docker Desktop 已啟動，在專案根目錄執行：
 
 docker compose up -d
+
 docker compose up -d --build     
+
 注意： 此指令會啟動 Zookeeper、Kafka (9092) 以及 MySQL (3307)。啟動後請使用 docker ps 確認狀態。
-docker volume rm twstock_kafka_data
+
+
+Check Kafka log :docker logs -f stock_worker
+
+
+Clear persistent data: docker volume rm twstock_kafka_data
 ### 2. 初始化 Kafka Topic (僅需執行一次)
 手動建立任務通訊管道：
 

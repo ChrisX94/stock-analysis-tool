@@ -1,19 +1,22 @@
 package idv.xchris.twstock.stock.service.impl;
 
 import idv.xchris.twstock.stock.dao.StockDailyQuoteDao;
-import idv.xchris.twstock.stock.dto.PageResult;
+import idv.xchris.twstock.common.PageResult;
 import idv.xchris.twstock.stock.dto.StockQuoteWithInfoDto;
+import idv.xchris.twstock.stock.enums.StockSortColumn;
+import idv.xchris.twstock.stock.enums.StockSortDir;
 import idv.xchris.twstock.stock.model.StockDailyQuote;
 import idv.xchris.twstock.stock.model.StockMaster;
 import idv.xchris.twstock.stock.repository.StockMasterRepository;
 import idv.xchris.twstock.stock.service.StockQueryService;
+import idv.xchris.twstock.util.PageUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class StockQueryServiceImpl implements StockQueryService {
@@ -22,6 +25,10 @@ public class StockQueryServiceImpl implements StockQueryService {
 
     @Autowired
     private StockDailyQuoteDao quoteDAO;
+
+    @Autowired
+    @Lazy // 避免循環依賴
+    private StockQueryServiceImpl self;
 
     /**
      * 取得股票完整資訊 (基本資料 + 最近行情)
@@ -47,41 +54,69 @@ public class StockQueryServiceImpl implements StockQueryService {
     /**
      * 搜尋股票清單
      */
-    public List<StockMaster> searchStocks(String keyword) {
-        return masterRepository.findByStockNameContaining(keyword);
+    public PageResult<StockMaster> allTWSEStockList(Integer page, Integer size) {
+        List<StockMaster> masters = self.getAllStockDetail();
+        List<StockMaster> filteredMasters = masters.stream()
+                .filter(s -> "twse".equalsIgnoreCase(s.getMarketType()))
+                .collect(Collectors.toList());
+        long total = filteredMasters.size();
+        List<StockMaster> pageList = PageUtils.getPagedList(filteredMasters, page, size);
+        return PageResult.of(pageList, page, size, total);
     }
 
     /**
      * 取得特定日期的全市場行情 (例如做漲跌幅排行)
      */
+    @Override // get from DB directly
+    public PageResult<StockQuoteWithInfoDto> getMarketQuoteByDate(String date, String sort, String dir, Integer page, Integer size) {
+        List<StockQuoteWithInfoDto> content = quoteDAO.getMarketQuotesByDate(date, sort, dir);
+        long total = quoteDAO.countQuotesByDate(date);
+        List<StockQuoteWithInfoDto> pageList = PageUtils.getPagedList(content, page, size);
+        return PageResult.of(pageList, page, size, total);
+    }
+
+
+    @Override // get from redis(if redis has data)
+    public PageResult<StockQuoteWithInfoDto> getMarketQuoteByDateWithCache(String date, String sort, String dir, Integer page, Integer size) {
+        // 1. Get all daily quote
+        List<StockQuoteWithInfoDto> data = self.getAllQuoteByDate(date);
+        // 2. Get number of data
+        long total = quoteDAO.countQuotesByDate(date);
+        StockSortColumn sortCol = StockSortColumn.of(sort);
+        String dirValue = StockSortDir.fromAlias(dir);
+        // 3. 建立排序器 (Comparator)
+        // 利用 Enum 裡的 extractor (Lambda) 直接指定要比哪個欄位
+        Comparator<StockQuoteWithInfoDto> comparator = Comparator.comparing(sortCol.getExtractor());
+        // 4. 判斷是否需要反轉 (降序)
+        if ("DESC".equalsIgnoreCase(dirValue)) {
+            comparator = comparator.reversed();
+        }
+        // 5. 執行排序與分頁
+        List<StockQuoteWithInfoDto> sortedData = data.stream()
+                .sorted(comparator)
+                .collect(Collectors.toList());
+
+        List<StockQuoteWithInfoDto> pageList = PageUtils.getPagedList(sortedData, page, size);
+        return PageResult.of(pageList, page, size, total);
+    }
+
     @Override
     @Cacheable(
             value = "marketSnapshot",
-            key = "#date + '-' + #sort + '-' + #dir + '-' + #page + '-' + #size"
+            key = "#date"
     )
-    public PageResult<StockQuoteWithInfoDto> getMarketQuoteByDate(String date, String sort, String dir, Integer page, Integer size) {
+    public List<StockQuoteWithInfoDto> getAllQuoteByDate (String date){
         System.out.println("🚀 [Cache Miss] 從資料庫抓取市場快照: " + date);
-        // 1. 計算位移量 (Offset)
-        Integer offset = (page - 1) * size;
-
-        // 2. 向 DAO 拿「這一頁」的資料清單
-        // 注意：這裡傳入的是 limit 和 offset
-        List<StockQuoteWithInfoDto> content = quoteDAO.getMarketQuotesByDate(date, sort, dir, size, offset);
-
-        // 3. 向 DAO 拿「總筆數」
-        long total = quoteDAO.countQuotesByDate(date);
-
-        // 4. 把兩樣東西裝進 PageResult
-        PageResult<StockQuoteWithInfoDto> pageResult = new PageResult<>();
-        pageResult.setContent(content);
-        pageResult.setTotal(total);
-        pageResult.setPage(page);
-        pageResult.setSize(size);
-        // 下面等同return
-//        int totalPages = (int) Math.ceil((double) total / size);
-//        pageResult.setTotalPages(totalPages);
-//        return pageResult;
-         return PageResult.of(content, page, size, total);
+        List<StockQuoteWithInfoDto> allQuote = quoteDAO.getMarketQuotesByDate(date);
+        return allQuote;
     }
 
+    @Override
+    @Cacheable(
+            value = "stock_master"
+    )
+    public List<StockMaster> getAllStockDetail() {
+        List<StockMaster> masters = masterRepository.findAll();
+        return masters;
+    }
 }

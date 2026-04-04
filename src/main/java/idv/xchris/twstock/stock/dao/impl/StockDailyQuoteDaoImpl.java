@@ -37,7 +37,7 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
      * 取得特定日期所有股票的行情 (例如：查看今天的漲跌幅排行榜)
      */
     @Override
-    public List<StockQuoteWithInfoDto> getMarketQuotesByDate(String date, String sort, String dir, Integer limit, Integer offset) {
+    public List<StockQuoteWithInfoDto> getMarketQuotesByDate(String date, String sort, String dir) {
         String sortColumn = StockSortColumn.fromAlias(sort);
         String safeDir = StockSortDir.fromAlias(dir);
         String sql = String.format(
@@ -49,8 +49,7 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
                         "FROM stock_daily_quotes q " +
                         "INNER JOIN stock_master m ON q.stock_id = m.stock_id " + // 關鍵：關聯 Master 表
                         "WHERE q.trade_date = ? " +
-                        "ORDER BY q.%s %s " + // 注意：排序建議加上表別名 q. 防止欄位衝突
-                        "LIMIT ? OFFSET ?",
+                        "ORDER BY q.%s %s ",// 注意：排序建議加上表別名 q. 防止欄位衝突
                 sortColumn, safeDir
         );
 
@@ -69,9 +68,43 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
                     .closePrice(rs.getBigDecimal("close_price"))
                     .priceChange(rs.getBigDecimal("price_change"))
                     .peRatio(rs.getBigDecimal("pe_ratio"))
-                    .build(), date, limit, offset);
+                    .build(), date);
     }
 
+    @Override
+    public List<StockQuoteWithInfoDto> getMarketQuotesByDate(String date) {
+        String sortColumn = StockSortColumn.VOLUME.getDbColumn();
+
+        String safeDir = StockSortDir.DESC.getDbValue();
+        String sql = String.format(
+                "SELECT " +
+                        "  q.trade_date, q.stock_id, m.stock_name, m.category, " +
+                        "  q.trade_volume, q.transaction_count, q.trade_value, " +
+                        "  q.open_price, q.high_price, q.low_price, q.close_price, " +
+                        "  q.price_change, q.pe_ratio " +
+                        "FROM stock_daily_quotes q " +
+                        "INNER JOIN stock_master m ON q.stock_id = m.stock_id " + // 關鍵：關聯 Master 表
+                        "WHERE q.trade_date = ? " +
+                        "ORDER BY q.%s %s ",// 注意：排序建議加上表別名 q. 防止欄位衝突
+                sortColumn, safeDir
+        );
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> StockQuoteWithInfoDto.builder()
+                .tradeDate(rs.getObject("trade_date", LocalDate.class))
+                .stockId(rs.getString("stock_id"))
+                .stockName(rs.getString("stock_name"))   // 來自 JOIN
+                .category(rs.getString("category"))      // 來自 JOIN
+                .tradeVolume(rs.getLong("trade_volume"))
+                .transactionCount(rs.getInt("transaction_count"))
+                .tradeValue(rs.getBigDecimal("trade_value"))
+                .openPrice(rs.getBigDecimal("open_price"))
+                .highPrice(rs.getBigDecimal("high_price"))
+                .lowPrice(rs.getBigDecimal("low_price"))
+                .closePrice(rs.getBigDecimal("close_price"))
+                .priceChange(rs.getBigDecimal("price_change"))
+                .peRatio(rs.getBigDecimal("pe_ratio"))
+                .build(), date);
+    }
 
     /**
      * 根據日期查詢總筆數

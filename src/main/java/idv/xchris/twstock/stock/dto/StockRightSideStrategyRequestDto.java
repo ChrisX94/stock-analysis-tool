@@ -17,4 +17,10 @@ public class StockRightSideStrategyRequestDto {
     private String industry;
     private StockSignal signal;
     private StockTick tickSize;
+
+    @Builder.Default
+    private Integer page = 1; // 預設第一頁
+
+    @Builder.Default
+    private Integer size = 10; // 預設每頁 10 筆
 }

@@ -1,5 +1,6 @@
 package idv.xchris.twstock.stock.service.impl;
 
+import idv.xchris.twstock.common.PageResult;
 import idv.xchris.twstock.stock.dao.AdsDailyStockAnalysisDao;
 import idv.xchris.twstock.stock.dto.StockRightSideStrategyRequestDto;
 import idv.xchris.twstock.stock.dto.StockRightSideStrategyResponseDto;
@@ -7,19 +8,28 @@ import idv.xchris.twstock.stock.enums.StockSignal;
 import idv.xchris.twstock.stock.enums.StockTick;
 import idv.xchris.twstock.stock.model.AdsDailyStockAnalysis;
 import idv.xchris.twstock.stock.service.AdsDailyStockAnalysisService;
+import idv.xchris.twstock.util.PageUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Service
 public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisService {
     @Autowired
     private AdsDailyStockAnalysisDao analysisDao;
+
+    @Autowired
+    private RedisTemplate<String, Object> redisTemplate;
+
+    // 定義 Key 的前綴規範
+    private static final String CACHE_KEY_PREFIX_RSS = "stock:analysis:RSS:";
 
     public Map<String, Object> rightSideStrategy(String targetDate){
         Map<String, Object> result = new HashMap<>();
@@ -34,6 +44,19 @@ public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisSe
             // 1. 執行 ETL 運算與實體表寫入
             // 此方法內含：DELETE 舊資料 -> INSERT 運算後的新資料
             int affectedRows = analysisDao.executeDailyEtl(targetDate);
+
+            // --- [主動預熱開始] ---
+            // ETL 完成後，立刻從 DB 撈出最新的資料並同步到 Redis
+            List<AdsDailyStockAnalysis> freshData = analysisDao.getAnalysisByDate(targetDate);
+            List<StockRightSideStrategyResponseDto> dtoList = freshData.stream()
+                    .map(this::convertToDto)
+                    .collect(Collectors.toList());
+
+            String redisKey = CACHE_KEY_PREFIX_RSS + targetDate;
+            // 存入 Redis，並設定 24 小時過期 (避免佔用永久記憶體)
+            redisTemplate.opsForValue().set(redisKey, dtoList, 1, TimeUnit.HOURS);
+            // --- [主動預熱結束] ---
+
 
             // 2. 封裝成功資訊
             result.put("status", "success");
@@ -55,32 +78,47 @@ public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisSe
 
     /**
      * 取得特定日期的右側交易策略選股結果
+     * 被動讀取 (Lazy Loading / Cache-Aside)
+     * 讀取時先看 Redis，沒有才看 DB
      */
     @Override
-    public List<StockRightSideStrategyResponseDto> getRightSideStrategyList(String targetDate) {
-        // 1. 從 DAO 取得 VO 列表
-        List<AdsDailyStockAnalysis> analysisList = analysisDao.getAnalysisByDate(targetDate);
-        // 2. 將 VO 轉換為 DTO 輸出
-        List<StockRightSideStrategyResponseDto> list = new ArrayList<>();
-        for (AdsDailyStockAnalysis vo : analysisList) {
-            StockRightSideStrategyResponseDto dto = convertToDto(vo);
-            list.add(dto);
+    public PageResult<StockRightSideStrategyResponseDto> getRightSideStrategyList(String targetDate, Integer page, Integer size) {
+        String redisKey = CACHE_KEY_PREFIX_RSS + targetDate;
+        // 1. 嘗試從 Redis 獲取整天份的 DTO 列表
+        List<StockRightSideStrategyResponseDto> allData = (List<StockRightSideStrategyResponseDto>) redisTemplate.opsForValue().get(redisKey);
+        // 2. 如果 Redis 沒資料 (Cache Miss)，則從 DB 撈取並回寫 Redis
+        if (allData == null) {
+            System.out.println("Cache Miss! 從資料庫讀取資料...");
+            List<AdsDailyStockAnalysis> analysisList = analysisDao.getAnalysisByDate(targetDate);
+            allData = analysisList.stream()
+                    .map(this::convertToDto)
+                    .collect(Collectors.toList());
+            // 回寫 Redis (Lazy Loading)
+            if (!allData.isEmpty()) {
+                redisTemplate.opsForValue().set(redisKey, allData, 1, TimeUnit.HOURS);
+            }
+        } else {
+            System.out.println("Cache Hit! 從 Redis 讀取資料...");
         }
-        return list;
+        // 3. 執行分頁邏輯
+        List<StockRightSideStrategyResponseDto> pageList = PageUtils.getPagedList(allData, page, size);
+        return PageResult.of(pageList, page, size, (long) allData.size());
     }
 
-    public List<StockRightSideStrategyResponseDto> findRightSideStrategyList(StockRightSideStrategyRequestDto reqParam) {
-        List<StockRightSideStrategyResponseDto> list = new ArrayList<>();
+    public PageResult<StockRightSideStrategyResponseDto> findRightSideStrategyList(StockRightSideStrategyRequestDto reqParam) {
         String tradeDate = reqParam.getTradeDate();
         String stockIdOrStockName = reqParam.getStockIdOrStockName();
         String industry = reqParam.getIndustry();
         StockSignal signal = reqParam.getSignal();
         StockTick tickSize = reqParam.getTickSize();
+        Integer page = reqParam.getPage();
+        Integer size = reqParam.getSize();
         List<AdsDailyStockAnalysis> analysisList = analysisDao.findStockAnalysis(tradeDate, stockIdOrStockName, industry, signal, tickSize);
         List<StockRightSideStrategyResponseDto> data = analysisList.stream()
                 .map(vo -> convertToDto(vo)).collect(Collectors.toList());
+        List<StockRightSideStrategyResponseDto> pageList = PageUtils.getPagedList(data, page, size);
 
-        return data;
+        return PageResult.of(pageList, page, size, (long) data.size());
     }
 
     /*

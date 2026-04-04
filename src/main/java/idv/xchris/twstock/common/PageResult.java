@@ -1,4 +1,4 @@
-package idv.xchris.twstock.stock.dto;
+package idv.xchris.twstock.common;
 
 
 import lombok.AllArgsConstructor;
@@ -21,7 +21,8 @@ public class PageResult<T> {
     private Integer totalPages; // 💡 新增：總頁數
     // 靜態輔助方法：自動計算總頁數
     public static <T> PageResult<T> of(List<T> content, int page, int size, long total) {
-        int totalPages = (int) Math.ceil((double) total / size);
+        // 預防 size 為 0 導致計算錯誤
+        int totalPages = (size > 0) ? (int) Math.ceil((double) total / size) : 0;
         return PageResult.<T>builder()
                 .content(content)
                 .page(page)
