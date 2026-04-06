@@ -4,4 +4,5 @@ pymysql
 SQLAlchemy
 requests
 tqdm
+cryptography
 confluent-kafka

@@ -4,6 +4,7 @@ import idv.xchris.twstock.stock.dao.AdsDailyStockAnalysisDao;
 import idv.xchris.twstock.stock.enums.StockSignal;
 import idv.xchris.twstock.stock.enums.StockTick;
 import idv.xchris.twstock.stock.model.AdsDailyStockAnalysis;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 
+@Slf4j
 @Repository
 public class AdsDailyStockAnalysisDaoImpl implements AdsDailyStockAnalysisDao {
     @Autowired
@@ -115,7 +117,7 @@ public class AdsDailyStockAnalysisDaoImpl implements AdsDailyStockAnalysisDao {
         sql.append("ORDER BY close_price DESC ");
         // 執行
         int rows = jdbcTemplate.update(sql.toString(), targetDate);
-        System.out.println("[ETL Process] 日期: " + targetDate + " 分析完成，寫入實體表筆數: " + rows);
+        log.info("[ETL Process] 日期: ", targetDate ," 分析完成，寫入實體表筆數: ",rows);
         return rows;
     }
 
@@ -138,7 +140,7 @@ public class AdsDailyStockAnalysisDaoImpl implements AdsDailyStockAnalysisDao {
             params.add(tradeDate);
         }
         if (stockIdOrStockName != null && !stockIdOrStockName.isEmpty()) {
-            sql.append("AND stock_id LIKE ? OR stock_name LIKE ? ");
+            sql.append("AND (stock_id LIKE ? OR stock_name LIKE ? ) ");
             String searchPattern = "%" + stockIdOrStockName + "%";
             params.add(searchPattern);
             params.add(searchPattern);

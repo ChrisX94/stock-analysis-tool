@@ -81,6 +81,25 @@ public class StockJob {
         sendTelMsg(msg);
     }
 
+    @Scheduled(cron = "0 0 16 * * MON-FRI")
+    public void executeRetryFailedTasks() {
+        log.info("⏰ [Scheduled Task] 啟動定時錯誤補彈程序...");
+        Map<String, Object> result = stockCrawlerService.executeRetryFailedTasks();
+
+        String status = result.get("status").toString();
+        String message = result.get("message").toString();
+
+        if ("success".equals(status)) {
+            log.info("✅ 重試任務執行成功: {}", message);
+            // 如果有 details 也可以印出來
+            if (result.containsKey("details")) {
+                log.debug("📄 執行細節: \n{}", result.get("details"));
+            }
+        } else {
+            log.error("❌ 重試任務執行失敗: {}", message);
+        }
+    }
+
     private void sendTelMsg(String msg) {
         List<User> users = userService.findAll();
         for (User user : users) {

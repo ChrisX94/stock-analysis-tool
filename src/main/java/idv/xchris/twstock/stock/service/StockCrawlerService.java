@@ -6,4 +6,5 @@ public interface StockCrawlerService {
      Map<String,Object> executeCrawl(String dateStr);
      Map<String, Object> executeCrawlDirectlyFromPy(String dateStr);
      Map<String, Object> executeSyncMaster();
+    Map<String, Object> executeRetryFailedTasks();
     }

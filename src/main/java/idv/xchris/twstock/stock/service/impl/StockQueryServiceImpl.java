@@ -10,6 +10,7 @@ import idv.xchris.twstock.stock.model.StockMaster;
 import idv.xchris.twstock.stock.repository.StockMasterRepository;
 import idv.xchris.twstock.stock.service.StockQueryService;
 import idv.xchris.twstock.util.PageUtils;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Lazy;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class StockQueryServiceImpl implements StockQueryService {
     @Autowired
@@ -38,16 +40,12 @@ public class StockQueryServiceImpl implements StockQueryService {
     @Cacheable(value = "stockDetail", key = "#stockId + '_' + #limit")
     public Map<String, Object> getStockFullDetail(String stockId, Integer limit) {
         Map<String, Object> result = new HashMap<>();
-
         // 1. 透過 JPA 取得基本資料 (StockMaster)
         StockMaster info = masterRepository.findById(stockId).orElse(null);
-
         // 2. 透過 JDBC DAO 取得行情資料 (StockDailyQuote)
         List<StockDailyQuote> history = quoteDAO.getHistoryQuotes(stockId, limit);
-
         result.put("info", info);
         result.put("history", history);
-
         return result;
     }
 
@@ -106,8 +104,8 @@ public class StockQueryServiceImpl implements StockQueryService {
             key = "#date"
     )
     public List<StockQuoteWithInfoDto> getAllQuoteByDate (String date){
-        System.out.println("🚀 [Cache Miss] 從資料庫抓取市場快照: " + date);
         List<StockQuoteWithInfoDto> allQuote = quoteDAO.getMarketQuotesByDate(date);
+        log.info(">>> getAllQuoteByDate [Cache Miss] get data from DB for {}", date);
         return allQuote;
     }
 
@@ -116,6 +114,7 @@ public class StockQueryServiceImpl implements StockQueryService {
             value = "stock_master"
     )
     public List<StockMaster> getAllStockDetail() {
+        log.info(">>> getAllStockDetail [Cache Miss] get data from DB");
         List<StockMaster> masters = masterRepository.findAll();
         return masters;
     }

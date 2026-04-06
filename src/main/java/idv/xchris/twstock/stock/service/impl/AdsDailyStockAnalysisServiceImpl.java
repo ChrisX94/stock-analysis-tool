@@ -9,17 +9,18 @@ import idv.xchris.twstock.stock.enums.StockTick;
 import idv.xchris.twstock.stock.model.AdsDailyStockAnalysis;
 import idv.xchris.twstock.stock.service.AdsDailyStockAnalysisService;
 import idv.xchris.twstock.util.PageUtils;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisService {
     @Autowired
@@ -88,7 +89,7 @@ public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisSe
         List<StockRightSideStrategyResponseDto> allData = (List<StockRightSideStrategyResponseDto>) redisTemplate.opsForValue().get(redisKey);
         // 2. 如果 Redis 沒資料 (Cache Miss)，則從 DB 撈取並回寫 Redis
         if (allData == null) {
-            System.out.println("Cache Miss! 從資料庫讀取資料...");
+            log.info("Cache Miss get data from DB");
             List<AdsDailyStockAnalysis> analysisList = analysisDao.getAnalysisByDate(targetDate);
             allData = analysisList.stream()
                     .map(this::convertToDto)
@@ -98,7 +99,7 @@ public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisSe
                 redisTemplate.opsForValue().set(redisKey, allData, 1, TimeUnit.HOURS);
             }
         } else {
-            System.out.println("Cache Hit! 從 Redis 讀取資料...");
+            log.info("Cache Hit! get data from Redis");
         }
         // 3. 執行分頁邏輯
         List<StockRightSideStrategyResponseDto> pageList = PageUtils.getPagedList(allData, page, size);

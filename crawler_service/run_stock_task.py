@@ -1,15 +1,19 @@
 import sys
 import json
 import time
+import logging
 import traceback
-from sqlalchemy.exc import OperationalError  # 導入 SQL 錯誤類別
+from sqlalchemy.exc import OperationalError
 from data_arrange import DataArrangement as da
 from get_data_from_twse import GetStockDataFromTWSE
 from get_data_from_twse.SaveDataToDB import SaveDataToDB
 
+# 取得與 worker.py 同一個 logger 名稱，這樣設定會同步
+logger = logging.getLogger("StockWorker")
+
 def main_logic(date_str, db_user, db_pw, db_host, db_name):
     """
-    核心爬蟲邏輯：加入資料庫重試機制
+    核心爬蟲邏輯：包含資料抓取、整理、與資料庫重試機制
     """
     result = {
         "status": "pending",
@@ -19,31 +23,49 @@ def main_logic(date_str, db_user, db_pw, db_host, db_name):
     }
 
     try:
-        # 1. 抓取資料 (這部分通常不影響 DB)
+        # 1. 抓取資料
+        logger.info(f"🌐 [Step 1] 正在從 TWSE 抓取資料: {date_str}...")
         df = GetStockDataFromTWSE.fetch_twse_data(date_str)
         
+        # 💡 修正點：處理字串回傳 (休市或無效日期)
+        if isinstance(df, str):
+            if df == "MARKET_CLOSED":
+                logger.info(f"🏖️ {date_str} 確認為休市日，跳過任務。")
+                result["status"] = "success"
+                result["message"] = "MARKET_CLOSED"
+                return True, result
+            elif df == "INVALID_DATE":
+                logger.warning(f"🚫 {date_str} 為無效日期（超過今日）。")
+                result["status"] = "failed"
+                result["message"] = "INVALID_DATE"
+                return True, result
+            else:
+                # 其它未預期的字串回傳
+                result["status"] = "failed"
+                result["message"] = f"Unknown status: {df}"
+                return False, result
+
+        # 2. 處理正常的 DataFrame 資料
         if df is not None and not df.empty:
-            # 2. 資料整理
+            logger.info(f"🧹 [Step 2] 資料整理中 (共 {len(df)} 筆)...")
             df = da.data_arrange_on_decr_incr(df)
             df = da.convert_data_type(df)
-            
+
             # 3. 存入資料庫 (加入重試邏輯)
             max_retries = 5
             for i in range(max_retries):
                 try:
+                    logger.info(f"💾 [Step 3] 正在寫入資料庫 (嘗試 {i+1}/{max_retries})...")
                     SaveDataToDB.save_to_db(df, date_str, db_user, db_pw, db_host, db_name)
-                    # 成功寫入就跳出循環
                     break 
                 except OperationalError as e:
-                    # 如果是連線被拒絕 (111) 或 找不到 Host
                     if i < max_retries - 1:
                         wait_time = 5
-                        print(f"⚠️ [DB 連線失敗] 嘗試中 ({i+1}/{max_retries})，{wait_time}秒後重試...")
+                        logger.warning(f"⚠️ [DB 連線失敗] {wait_time}秒後重試...")
                         time.sleep(wait_time)
                         continue
                     else:
-                        # 超過重試次數，丟出例外讓外層 except 捕捉
-                        raise e
+                        raise e # 拋出錯誤讓外層紀錄到 error_logs
             
             result["status"] = "success"
             result["message"] = f"Successfully processed {date_str}"
@@ -51,19 +73,22 @@ def main_logic(date_str, db_user, db_pw, db_host, db_name):
             return True, result
             
         else:
-            # 平日公定假日
+            # 這是預防萬一 fetch_twse_data 回傳了 None 的情況
+            logger.info(f"❓ {date_str} 回傳內容為空，無資料處理。")
             result["status"] = "failed"
-            result["message"] = f"No data for {date_str} (Holiday)"
+            result["message"] = f"No data returned for {date_str}"
             return True, result
 
     except Exception as e:
-        # 只有真正無法復原的錯誤才回傳 False
         result["status"] = "error"
         result["message"] = str(e)
-        traceback.print_exc()
+        logger.error(f"🔥 處理日期 {date_str} 時發生異常: {str(e)}", exc_info=True)
         return False, result
 
 if __name__ == "__main__":
+    # 若直接執行此檔案 (非透過 Kafka)，仍保留基本 Log 輸出
+    logging.basicConfig(level=logging.INFO)
+    
     if len(sys.argv) < 6:
         print(json.dumps({"status": "error", "message": "Missing args"}))
         sys.exit(1)

@@ -26,7 +26,6 @@ public class StockCrawlerController {
     @PostMapping("/updateByPy")
     public ApiResponse<Map<String,Object>> updateByPy(@RequestBody Map<String, String> params) {
         String date = params.get("date");
-        System.out.println(date);
         Map<String,Object> msg = stockCrawlerService.executeCrawlDirectlyFromPy(date);
         return ApiResponse.success(msg);
     }
@@ -101,5 +100,26 @@ public class StockCrawlerController {
     public ApiResponse<Map<String, Object>> syncStockMaster() {
         Map<String, Object> result = stockCrawlerService.executeSyncMaster();
         return ApiResponse.success(result);
+    }
+
+    /**
+     * 手動觸發錯誤任務重試
+     * 從 error_logs 撈取 status='failed' 的日期並重新發送至 Kafka
+     */
+    @GetMapping("/retry-failed")
+    public ApiResponse<Map<String, Object>> retryFailedTasks() {
+        log.info("🚀 [Manual Trigger] 開始手動執行錯誤任務重試程序...");
+        try {
+            Map<String, Object> result = stockCrawlerService.executeRetryFailedTasks();
+
+            if ("error".equals(result.get("status"))) {
+                return ApiResponse.error(500, (String) result.get("message"));
+            }
+
+            return ApiResponse.success(result);
+        } catch (Exception e) {
+            log.error("❌ 手動重試失敗: {}", e.getMessage());
+            return ApiResponse.error(500, "系統異常：無法執行重試腳本");
+        }
     }
 }

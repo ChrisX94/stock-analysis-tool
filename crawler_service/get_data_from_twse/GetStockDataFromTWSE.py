@@ -35,7 +35,7 @@ def fetch_twse_data(date_str):
         
         if result.returncode != 0:
             logger.error(f"Curl 執行失敗 (代碼 {result.returncode}): {result.stderr}")
-            return None
+            raise ConnectionError(f"CURL_FAILED_{result.returncode}")
 
         if not result.stdout.strip():
             logger.warning(f"{date_str}: 伺服器回傳空內容 (可能是連假或 IP 被擋)")
@@ -50,7 +50,13 @@ def fetch_twse_data(date_str):
         
         # 判斷證交所狀態
         stat = data.get('stat', '')
-        if stat != 'OK':
+        if '很抱歉，沒有符合條件的資料!' in stat :
+            logger.info(f" {date_str} 證交所判定為無交易資料 (休市)。")
+            return "MARKET_CLOSED"
+        elif "查詢日期大於今日，請重新查詢!" in stat:
+            logger.warning(f"🚫 {date_str} 日期超過今天。")
+            return "INVALID_DATE"
+        elif stat != 'OK':
             logger.warning(f"{date_str} 證交所回傳非 OK 狀態: {stat}")
             return None
 
@@ -80,9 +86,12 @@ def fetch_twse_data(date_str):
             
         logger.error(f"{date_str}: 在 tables 中找不到包含 '{target_keyword}' 的表格")
         
-    except subprocess.TimeoutExpired:
-        logger.error(f"{date_str}: 請求超時")
+    except (ConnectionError, subprocess.TimeoutExpired) as e:
+        # 💡 重要：將連線類錯誤往上拋，讓 Worker 的 error_manager 抓到
+        raise e
     except Exception as e:
         logger.error(f"發生未預期錯誤: {str(e)}", exc_info=True)
+        # 💡 重要：其它錯誤也拋出，確保不被當作成功處理
+        raise e
     
     return None

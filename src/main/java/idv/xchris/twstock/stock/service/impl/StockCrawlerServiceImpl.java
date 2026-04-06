@@ -42,6 +42,9 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
     @Value("${stock.master.script.path}")
     private String stockMasterScriptPath;
 
+    @Value("${stock.master.retry_scheduler.path}")
+    private String retrySchedulerPath;
+
     @Value("${findmind.token}")
     private String findmindToken;
 
@@ -132,13 +135,13 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
                     if (!line.trim().isEmpty()) {
                         lastLine = line;
                     }
-                    System.out.println("[來自 Python 的訊息]: " + line);
+                    log.info("Message From Python: ", line);
                 }
             }
 
             int exitCode = process.waitFor();
-            System.out.println("Python 執行結束，Exit Code: " + exitCode);
-
+            log.info("Python executed，Exit Code: " , exitCode);
+            
             // 定義 Gson 轉換的型別 (Map<String, Object>)
             Type mapType = new TypeToken<Map<String, Object>>(){}.getType();
 
@@ -207,6 +210,60 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
 
         } catch (Exception e) {
             log.error("❌ Java 呼叫 Python 發生異常: {}", e.getMessage());
+            finalResult.put("status", "error");
+            finalResult.put("message", "Java 異常: " + e.getMessage());
+            return finalResult;
+        }
+    }
+
+    /**
+     * 執行失敗任務重試腳本 (Retry Scheduler)
+     * 從資料庫撈取 status='failed' 的任務並重新射入 Kafka
+     */
+    @Override
+    public Map<String, Object> executeRetryFailedTasks() {
+        Map<String, Object> finalResult = new HashMap<>();
+        List<String> command = new ArrayList<>();
+
+        // 建立指令順序，須與你的 Python sys.argv 接收順序一致
+        command.add(pythonExe);
+        command.add(retrySchedulerPath);
+        command.add(dbHost);           // sys.argv[1]
+        command.add(dbUser);           // sys.argv[2]
+        command.add(dbPw);             // sys.argv[3]
+        command.add(dbName);           // sys.argv[4]
+
+        log.info("🔄 啟動錯誤任務重發機制: {}", String.join(" ", command));
+
+        try {
+            ProcessBuilder pb = new ProcessBuilder(command);
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
+
+            StringBuilder outputBuffer = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), "UTF-8"))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    log.info("[Retry Script Log]: {}", line);
+                    outputBuffer.append(line).append("\n");
+                }
+            }
+
+            int exitCode = process.waitFor();
+            log.info("🏁 重試腳本執行結束，Exit Code: {}", exitCode);
+
+            if (exitCode == 0) {
+                finalResult.put("status", "success");
+                finalResult.put("message", "重試任務已重新發送至 Kafka 隊列");
+                finalResult.put("details", outputBuffer.toString());
+            } else {
+                finalResult.put("status", "error");
+                finalResult.put("message", "腳本執行失敗，退出碼: " + exitCode);
+            }
+            return finalResult;
+
+        } catch (Exception e) {
+            log.error("❌ 執行重試腳本發生異常: {}", e.getMessage());
             finalResult.put("status", "error");
             finalResult.put("message", "Java 異常: " + e.getMessage());
             return finalResult;
