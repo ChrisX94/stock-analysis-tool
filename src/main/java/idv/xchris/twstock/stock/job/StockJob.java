@@ -34,7 +34,7 @@ public class StockJob {
     private UserService userService;
 
 
-    @Scheduled(cron = "0 15 15 * * MON-FRI")
+    @Scheduled(cron = "0 5 16 * * MON-FRI")
     // 執行排程時，清除今天的市場快照快取
     @Caching(evict = {
             @CacheEvict(value = "marketSnapshot", allEntries = true),
@@ -55,14 +55,14 @@ public class StockJob {
         sendTelMsg(TelMsg);
 
     }
-    @Scheduled(cron = "0 0 15 * * MON-FRI")
+    @Scheduled(cron = "0 0 16 * * MON-FRI")
     public void syncStockMaster(){
         Map<String, Object> result = stockCrawlerService.executeSyncMaster();
         log.info(result.get("status").toString());
         sendTelMsg(result.get("status").toString());
 
     }
-    @Scheduled(cron = "0 20 15 * * MON-FRI")
+    @Scheduled(cron = "0 15 16 * * MON-FRI")
     public void syncStockAnalysis(){
         String today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         Map<String, Object> result = stockAnalysisService.rightSideStrategy(today);
@@ -81,7 +81,7 @@ public class StockJob {
         sendTelMsg(msg);
     }
 
-    @Scheduled(cron = "0 0 16 * * MON-FRI")
+    @Scheduled(cron = "0 30 16 * * MON-FRI")
     public void executeRetryFailedTasks() {
         log.info("⏰ [Scheduled Task] 啟動定時錯誤補彈程序...");
         Map<String, Object> result = stockCrawlerService.executeRetryFailedTasks();

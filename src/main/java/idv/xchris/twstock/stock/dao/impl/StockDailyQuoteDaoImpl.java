@@ -10,7 +10,9 @@ import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 @Repository
@@ -53,22 +55,7 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
                 sortColumn, safeDir
         );
 
-
-        return jdbcTemplate.query(sql, (rs, rowNum) -> StockQuoteWithInfoDto.builder()
-                    .tradeDate(rs.getObject("trade_date", LocalDate.class))
-                    .stockId(rs.getString("stock_id"))
-                    .stockName(rs.getString("stock_name"))   // 來自 JOIN
-                    .category(rs.getString("category"))      // 來自 JOIN
-                    .tradeVolume(rs.getLong("trade_volume"))
-                    .transactionCount(rs.getInt("transaction_count"))
-                    .tradeValue(rs.getBigDecimal("trade_value"))
-                    .openPrice(rs.getBigDecimal("open_price"))
-                    .highPrice(rs.getBigDecimal("high_price"))
-                    .lowPrice(rs.getBigDecimal("low_price"))
-                    .closePrice(rs.getBigDecimal("close_price"))
-                    .priceChange(rs.getBigDecimal("price_change"))
-                    .peRatio(rs.getBigDecimal("pe_ratio"))
-                    .build(), date);
+        return jdbcTemplate.query(sql, StockQuoteWithInfoDto.ROW_MAPPER, date);
     }
 
     @Override
@@ -88,22 +75,97 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
                         "ORDER BY q.%s %s ",// 注意：排序建議加上表別名 q. 防止欄位衝突
                 sortColumn, safeDir
         );
+        return jdbcTemplate.query(sql, StockQuoteWithInfoDto.ROW_MAPPER, date);
+    }
 
-        return jdbcTemplate.query(sql, (rs, rowNum) -> StockQuoteWithInfoDto.builder()
-                .tradeDate(rs.getObject("trade_date", LocalDate.class))
-                .stockId(rs.getString("stock_id"))
-                .stockName(rs.getString("stock_name"))   // 來自 JOIN
-                .category(rs.getString("category"))      // 來自 JOIN
-                .tradeVolume(rs.getLong("trade_volume"))
-                .transactionCount(rs.getInt("transaction_count"))
-                .tradeValue(rs.getBigDecimal("trade_value"))
-                .openPrice(rs.getBigDecimal("open_price"))
-                .highPrice(rs.getBigDecimal("high_price"))
-                .lowPrice(rs.getBigDecimal("low_price"))
-                .closePrice(rs.getBigDecimal("close_price"))
-                .priceChange(rs.getBigDecimal("price_change"))
-                .peRatio(rs.getBigDecimal("pe_ratio"))
-                .build(), date);
+    /**
+     * 搜尋特定日期所有股票的行情
+     */
+    @Override
+    public List<StockQuoteWithInfoDto> advanceSearchMarketQuotes(
+            String tradeDate, String keyWord, String category,
+            Long minTradeVolume, Long maxTradeVolume,
+            Integer minTransactionCount, Integer maxTransactionCount,
+            BigDecimal minTradeValue, BigDecimal maxTradeValue,
+            BigDecimal minClosePrice, BigDecimal maxClosePrice,
+            BigDecimal minPeRatio, BigDecimal maxPeRatio,
+            String sort, String dir) {
+
+        // 1. params 必須改為 List<Object> 才能裝下不同型別的數值
+        List<Object> params = new ArrayList<>();
+        StringBuilder sqlSb = new StringBuilder(
+                """
+                SELECT q.trade_date, q.stock_id, m.stock_name, m.category, q.trade_volume, 
+                q.transaction_count, q.trade_value, q.open_price, q.high_price, q.low_price, 
+                q.close_price, q.price_change, q.pe_ratio 
+                FROM stock_daily_quotes q 
+                INNER JOIN stock_master m ON q.stock_id = m.stock_id 
+                WHERE 1 = 1 
+                """
+        );
+
+        // 2. 字串條件處理
+        if (tradeDate != null && !tradeDate.isEmpty()) {
+            sqlSb.append("AND q.trade_date = ? ");
+            params.add(tradeDate);
+        }
+        if (keyWord != null && !keyWord.isEmpty()) {
+            sqlSb.append("AND (q.stock_id LIKE ? OR m.stock_name LIKE ? ) ");
+            String pattern = "%" + keyWord + "%";
+            params.add(pattern);
+            params.add(pattern);
+        }
+        if (category != null && !category.isEmpty()) {
+            sqlSb.append("AND m.category LIKE ? ");
+            params.add("%" + category + "%");
+        }
+
+        if (minTradeVolume != null) {
+            sqlSb.append("AND q.trade_volume >= ? ");
+            params.add(minTradeVolume);
+        }
+        if (maxTradeVolume != null) {
+            sqlSb.append("AND q.trade_volume <= ? ");
+            params.add(maxTradeVolume);
+        }
+        if (minTransactionCount != null) {
+            sqlSb.append("AND q.transaction_count >= ? ");
+            params.add(minTransactionCount);
+        }
+        if (maxTransactionCount != null) {
+            sqlSb.append("AND q.transaction_count <= ? ");
+            params.add(maxTransactionCount);
+        }
+        if (minTradeValue != null) {
+            sqlSb.append("AND q.trade_value >= ? ");
+            params.add(minTradeValue);
+        }
+        if (maxTradeValue != null) {
+            sqlSb.append("AND q.trade_value <= ? ");
+            params.add(maxTradeValue);
+        }
+        if (minClosePrice != null) {
+            sqlSb.append("AND q.close_price >= ? ");
+            params.add(minClosePrice);
+        }
+        if (maxClosePrice != null) {
+            sqlSb.append("AND q.close_price <= ? ");
+            params.add(maxClosePrice);
+        }
+        if (minPeRatio != null) {
+            sqlSb.append("AND q.pe_ratio >= ? ");
+            params.add(minPeRatio);
+        }
+        if (maxPeRatio != null) {
+            sqlSb.append("AND q.pe_ratio <= ? ");
+            params.add(maxPeRatio);
+        }
+
+        String dbSortCol = StockSortColumn.fromAlias(sort);
+        String dbSortDir = StockSortDir.fromAlias(dir);
+        sqlSb.append(" ORDER BY ").append(dbSortCol).append(" ").append(dbSortDir);
+
+        return jdbcTemplate.query(sqlSb.toString(), StockQuoteWithInfoDto.ROW_MAPPER, params.toArray());
     }
 
     /**

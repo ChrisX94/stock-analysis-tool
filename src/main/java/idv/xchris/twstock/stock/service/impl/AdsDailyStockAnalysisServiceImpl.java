@@ -37,7 +37,9 @@ public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisSe
         // 檢查原始表當天是否有資料
         if (!analysisDao.hasDataOnDate(targetDate)) {
             result.put("status", "skip");
+            result.put("date", targetDate);
             result.put("message", targetDate + " 為休市日或尚未爬取資料，跳過分析。");
+            result.put("count", 0);
             return result;
         }
 
@@ -71,7 +73,9 @@ public class AdsDailyStockAnalysisServiceImpl implements AdsDailyStockAnalysisSe
         } catch (Exception e) {
             // 3. 異常處理
             result.put("status", "error");
+            result.put("date", targetDate);
             result.put("message", "分析失敗: " + e.getMessage());
+            result.put("count", 0);
             e.printStackTrace();
         }
         return result;

@@ -2,14 +2,15 @@ package idv.xchris.twstock.stock.controller;
 
 import idv.xchris.twstock.common.ApiResponse;
 import idv.xchris.twstock.common.PageResult;
+import idv.xchris.twstock.stock.dto.StockDetailResponseDto;
 import idv.xchris.twstock.stock.dto.StockQuoteWithInfoDto;
+import idv.xchris.twstock.stock.dto.StockSearchRequestDto;
 import idv.xchris.twstock.stock.model.StockMaster;
 import idv.xchris.twstock.stock.service.StockQueryService;
+
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/stock")
@@ -29,17 +30,17 @@ public class StockController {
 
     // 個股詳情：/api/v1/stocks/2330/detail?limit=5
     @GetMapping("/{stockId}/detail")
-    public ApiResponse< Map<String, Object>> getDetail(
+    public ApiResponse<StockDetailResponseDto> getDetail(
             @PathVariable String stockId,
             @RequestParam(defaultValue = "5") int limit // 5 day as default
     ) {
-        Map<String, Object> map = stockQueryService.getStockFullDetail(stockId, limit);
-        return ApiResponse.success(map);
+        StockDetailResponseDto data = stockQueryService.getStockFullDetail(stockId, limit);
+        return ApiResponse.success(data);
     }
 
 
     @GetMapping("/Quotes/{date}")
-    public ApiResponse<PageResult<StockQuoteWithInfoDto>> getQuotesByDate2(
+    public ApiResponse<PageResult<StockQuoteWithInfoDto>> getQuotesByDate(
             @PathVariable String date,
             @RequestParam(defaultValue = "vol") String sort,
             @RequestParam(defaultValue = "descending") String dir,
@@ -53,4 +54,20 @@ public class StockController {
         PageResult<StockQuoteWithInfoDto> result = stockQueryService.getMarketQuoteByDateWithCache(date, sort, dir, page, size);
         return ApiResponse.success(result);
     }
+    /**
+     * 進階複合查詢 API
+     * 支援價格、成交量、本益比等多重篩選
+     */
+    @PostMapping("/search")
+    public ApiResponse<PageResult<StockQuoteWithInfoDto>> advanceSearch(
+            @Valid @RequestBody StockSearchRequestDto request // @Valid 會自動檢查 DTO 裡的 @Min, @Pattern
+    ) {
+        if ((request.getTradeDate() == null || request.getTradeDate().isBlank()) &&
+                (request.getKeyword() == null || request.getKeyword().isBlank())) {
+            return ApiResponse.error(400, "請至少輸入「交易日期」或「股票代碼/名稱」");
+        }
+        PageResult<StockQuoteWithInfoDto> result = stockQueryService.advanceSearchQuery(request);
+        return ApiResponse.success(result);
+    }
+
 }

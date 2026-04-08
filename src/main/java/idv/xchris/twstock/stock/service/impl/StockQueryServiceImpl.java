@@ -2,7 +2,10 @@ package idv.xchris.twstock.stock.service.impl;
 
 import idv.xchris.twstock.stock.dao.StockDailyQuoteDao;
 import idv.xchris.twstock.common.PageResult;
+import idv.xchris.twstock.stock.dto.StockDetailResponseDto;
+import idv.xchris.twstock.stock.dto.StockHistoryResponseDto;
 import idv.xchris.twstock.stock.dto.StockQuoteWithInfoDto;
+import idv.xchris.twstock.stock.dto.StockSearchRequestDto;
 import idv.xchris.twstock.stock.enums.StockSortColumn;
 import idv.xchris.twstock.stock.enums.StockSortDir;
 import idv.xchris.twstock.stock.model.StockDailyQuote;
@@ -38,15 +41,33 @@ public class StockQueryServiceImpl implements StockQueryService {
      */
     @Override
     @Cacheable(value = "stockDetail", key = "#stockId + '_' + #limit")
-    public Map<String, Object> getStockFullDetail(String stockId, Integer limit) {
-        Map<String, Object> result = new HashMap<>();
+    public StockDetailResponseDto getStockFullDetail(String stockId, Integer limit) {
         // 1. 透過 JPA 取得基本資料 (StockMaster)
         StockMaster info = masterRepository.findById(stockId).orElse(null);
         // 2. 透過 JDBC DAO 取得行情資料 (StockDailyQuote)
         List<StockDailyQuote> history = quoteDAO.getHistoryQuotes(stockId, limit);
-        result.put("info", info);
-        result.put("history", history);
-        return result;
+        StockDetailResponseDto dto = new StockDetailResponseDto();
+        dto.setStockId(info.getStockId());
+        dto.setStockName(info.getStockName());
+        dto.setCategory(info.getCategory());
+        dto.setMarketType(info.getMarketType());
+        List<StockHistoryResponseDto> historyDto = history.stream()
+                .map(h -> StockHistoryResponseDto.builder()
+                        .tradeDate(h.getTradeDate())
+                        .tradeVolume(h.getTradeVolume())
+                        .transactionCount(h.getTransactionCount())
+                        .tradeValue(h.getTradeValue())
+                        .openPrice(h.getOpenPrice())
+                        .highPrice(h.getHighPrice())
+                        .lowPrice(h.getLowPrice())
+                        .closePrice(h.getClosePrice())
+                        .priceChange(h.getPriceChange())
+                        .peRatio(h.getPeRatio())
+                        .build())
+                .collect(Collectors.toList());
+        dto.setHistory(historyDto);
+
+        return dto;
     }
 
     /**
@@ -97,6 +118,39 @@ public class StockQueryServiceImpl implements StockQueryService {
         List<StockQuoteWithInfoDto> pageList = PageUtils.getPagedList(sortedData, page, size);
         return PageResult.of(pageList, page, size, total);
     }
+
+
+    public PageResult<StockQuoteWithInfoDto> advanceSearchQuery(StockSearchRequestDto reqParam) {
+        List<StockQuoteWithInfoDto> allMatchedList = quoteDAO.advanceSearchMarketQuotes(
+                reqParam.getTradeDate(),
+                reqParam.getKeyword(),
+                reqParam.getCategory(),
+                reqParam.getMinTradeVolume(),
+                reqParam.getMaxTradeVolume(),
+                reqParam.getMinTransactionCount(),
+                reqParam.getMaxTransactionCount(),
+                reqParam.getMinTradeValue(),
+                reqParam.getMaxTradeValue(),
+                reqParam.getMinClosePrice(),
+                reqParam.getMaxClosePrice(),
+                reqParam.getMinPeRatio(),
+                reqParam.getMaxPeRatio(),
+                reqParam.getSort(),
+                reqParam.getDir()
+        );
+
+        if (allMatchedList == null) {
+            allMatchedList = Collections.emptyList();
+        }
+
+        int page = (reqParam.getPage() == null) ? 0 : reqParam.getPage();
+        int size = (reqParam.getSize() == null) ? 20 : reqParam.getSize();
+
+        long totalCount = allMatchedList.size();
+        List<StockQuoteWithInfoDto> pageList = PageUtils.getPagedList(allMatchedList, page, size);
+        return PageResult.of(pageList, page, size, totalCount);
+    }
+
 
     @Override
     @Cacheable(
