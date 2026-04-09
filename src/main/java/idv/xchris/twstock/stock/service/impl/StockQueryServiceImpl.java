@@ -15,6 +15,7 @@ import idv.xchris.twstock.stock.service.StockQueryService;
 import idv.xchris.twstock.util.PageUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -172,4 +173,20 @@ public class StockQueryServiceImpl implements StockQueryService {
         List<StockMaster> masters = masterRepository.findAll();
         return masters;
     }
+
+    @Override
+    @Cacheable(
+            value = "latest_date"
+    )
+    public String getLatestTradeDate() {
+        log.info(">>> getLatestTradeDate [Cache Miss] get data from DB");
+        return quoteDAO.getLatestTradeDate();
+    }
+
+    @Override
+    @CacheEvict(value = "latest_date", allEntries = true)
+    public void refreshLatestTradeDateCache(){
+        log.info(">>> refreshLatestTradeDateCache Executed");
+    }
+
 }

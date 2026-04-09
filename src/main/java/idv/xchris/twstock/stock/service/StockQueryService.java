@@ -16,5 +16,6 @@ public interface StockQueryService {
     List<StockQuoteWithInfoDto> getAllQuoteByDate (String date);
     List<StockMaster> getAllStockDetail();
     PageResult<StockQuoteWithInfoDto> advanceSearchQuery(StockSearchRequestDto reqParam);
-
+    String getLatestTradeDate();
+    void refreshLatestTradeDateCache();
 }

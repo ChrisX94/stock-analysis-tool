@@ -2,6 +2,7 @@ package idv.xchris.twstock.stock.job;
 
 import idv.xchris.twstock.stock.service.AdsDailyStockAnalysisService;
 import idv.xchris.twstock.stock.service.StockCrawlerService;
+import idv.xchris.twstock.stock.service.StockQueryService;
 import idv.xchris.twstock.user.model.User;
 import idv.xchris.twstock.user.service.UserService;
 import idv.xchris.twstock.util.TelegramNotifyApp;
@@ -29,6 +30,8 @@ public class StockJob {
     @Autowired
     private AdsDailyStockAnalysisService stockAnalysisService;
     @Autowired
+    private StockQueryService stockQueryService;
+    @Autowired
     private TelegramNotifyApp telegramNotifyApp;
     @Autowired
     private UserService userService;
@@ -52,6 +55,7 @@ public class StockJob {
             log.error("❌ [定時任務失敗] 無法送入 Kafka: {}", e.getMessage());
             TelMsg = "[定時任務失敗] 無法送入 Kafka: " + today+ "||" +  e.getMessage() ;
         }
+        stockQueryService.refreshLatestTradeDateCache();
         sendTelMsg(TelMsg);
 
     }
@@ -99,6 +103,13 @@ public class StockJob {
             log.error("❌ 重試任務執行失敗: {}", message);
         }
     }
+
+    @Scheduled(cron = "0 30 * * * MON-FRI")
+    public void refreshLatestTradeDateCache() {
+        log.info("Job refreshLatestTradeDateCache Executed");
+        stockQueryService.refreshLatestTradeDateCache();
+    }
+
 
     private void sendTelMsg(String msg) {
         List<User> users = userService.findAll();

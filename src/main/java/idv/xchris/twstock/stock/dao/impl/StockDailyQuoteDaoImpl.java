@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -185,5 +186,15 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
         return count != null ? count : 0L;
     }
 
+    @Override
+    public String getLatestTradeDate(){
+        String sql = "SELECT trade_date FROM stock_daily_quotes ORDER BY trade_date DESC LIMIT 1;";
+        LocalDate latestTradeDate =  jdbcTemplate.queryForObject(sql, LocalDate.class);
+        if (latestTradeDate == null) {
+            return "";
+        }
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMdd");
+        return latestTradeDate.format(formatter);
+    }
 
 }

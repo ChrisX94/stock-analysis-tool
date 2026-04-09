@@ -70,4 +70,13 @@ public class StockController {
         return ApiResponse.success(result);
     }
 
+    /**
+     * 取得最近的交易日
+     */
+    @GetMapping("LatestTradeDate")
+    public ApiResponse<String> getLatestTradeDate(){
+        String latestTradeDate = stockQueryService.getLatestTradeDate();
+        return ApiResponse.success(latestTradeDate);
+    }
+
 }

@@ -25,5 +25,6 @@ public interface StockDailyQuoteDao {
             BigDecimal minClosePrice, BigDecimal maxClosePrice,
             BigDecimal minPeRatio, BigDecimal maxPeRatio,
             String sort, String dir);
+    String getLatestTradeDate();
 
 }
