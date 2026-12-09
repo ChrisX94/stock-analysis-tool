@@ -1,8 +1,9 @@
 import pandas as pd
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
+import config
 
-def sync_stock_master(df, dbUser, dbPassword, dbHost, db_name):
+def sync_stock_master(df, dbUser, dbPassword, dbHost, db_name, db_port=None):
     # --- 1. 資料清理 ---
     try:
         df_to_db = df.rename(columns={'industry_category': 'category', 'type': 'market_type'})
@@ -12,9 +13,9 @@ def sync_stock_master(df, dbUser, dbPassword, dbHost, db_name):
     except Exception as e:
         return f"❌ 資料預處理發生錯誤: {str(e)}"
 
-    # --- 2. 連線資訊 (關鍵修正：Port 改為 3307) ---
+    # --- 2. 連線資訊 (未指定 port 時使用環境變數 DB_PORT) ---
     engine = create_engine(
-        f'mysql+pymysql://{dbUser}:{dbPassword}@{dbHost}:3307/{db_name}?charset=utf8mb4',
+        config.sqlalchemy_url(dbHost, db_port, dbUser, dbPassword, db_name),
         pool_pre_ping=True
     )
 
@@ -63,5 +64,5 @@ def sync_stock_master(df, dbUser, dbPassword, dbHost, db_name):
         except:
             pass 
         
-        # 強制銷毀連線池，釋放 3307 埠位
+        # 強制銷毀連線池
         engine.dispose()

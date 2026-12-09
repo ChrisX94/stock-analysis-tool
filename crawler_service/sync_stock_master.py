@@ -4,11 +4,12 @@ import pandas as pd
 import logging
 from FinMind.data import DataLoader
 from sqlalchemy import create_engine, text
+import config
 
 # 強制關閉 FinMind 或其他套件的 INFO Log
 logging.getLogger().setLevel(logging.ERROR)
 
-def sync_stock_master(token, u, p, h, d):
+def sync_stock_master(token):
     engine = None
     try:
         api = DataLoader()
@@ -25,8 +26,8 @@ def sync_stock_master(token, u, p, h, d):
         df_to_db['date'] = pd.to_datetime(df_to_db['date'], errors='coerce')
         df_final = df_to_db.sort_values('date').drop_duplicates(subset=['stock_id'], keep='last').dropna(subset=['date'])
 
-        # 寫入 (注意 Port 3307)
-        engine = create_engine(f'mysql+pymysql://{u}:{p}@{h}:3307/{d}?charset=utf8mb4')
+        # 寫入 (連線設定由 config.py 從環境變數讀取)
+        engine = create_engine(config.sqlalchemy_url())
         with engine.begin() as conn:
             df_final.to_sql('stock_tmp', conn, if_exists='replace', index=False)
             upsert_sql = """
@@ -50,13 +51,8 @@ def sync_stock_master(token, u, p, h, d):
             engine.dispose()
 
 if __name__ == "__main__":
-    # 按照你的 Java command 順序接收:
-    # args[1]: token, args[2]: user, args[3]: pw, args[4]: host, args[5]: db
-    if len(sys.argv) < 6:
-        print(json.dumps({"status": "error", "message": "Python 參數不足"}, ensure_ascii=False))
-        sys.exit(1)
-        
-    success, msg = sync_stock_master(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    # FinMind token 與 DB 連線設定皆由環境變數提供
+    success, msg = sync_stock_master(config.FINMIND_TOKEN)
     
     # 最終輸出 (這會是 Java 抓到的 lastLine)
     print(json.dumps({"status": "success" if success else "error", "message": msg}, ensure_ascii=False))

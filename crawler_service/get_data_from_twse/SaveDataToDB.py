@@ -1,19 +1,18 @@
 import pandas as pd
 import logging
 from sqlalchemy import create_engine, text
+import config
 
 class SaveDataToDB:
     @staticmethod
-    def save_to_db(df, trade_date_str, dbUser, dbPassword, dbHost, db_name,db_port=3306):
+    def save_to_db(df, trade_date_str, dbUser, dbPassword, dbHost, db_name, db_port=None):
         """
         df: 你的原始 DataFrame
         trade_date_str: 格式為 '20260226'
         """
-        # --- 關鍵修正 1：Port 改為 3307 ---
-        # 你的 Docker Compose 將外部 3307 映射到內部的 3306
-        connection_string = f'mysql+pymysql://{dbUser}:{dbPassword}@{dbHost}:{db_port}/{db_name}?charset=utf8mb4'
-        
-        # --- 關鍵修正 2：確保 create_engine 已匯入 ---
+        # 未指定 port 時使用環境變數 DB_PORT (本機 3307 / Docker 內 3306)
+        connection_string = config.sqlalchemy_url(dbHost, db_port, dbUser, dbPassword, db_name)
+
         engine = create_engine(connection_string, pool_pre_ping=True)
         
         temp_quotes_table = f"temp_stock_daily_quotes_{trade_date_str}"

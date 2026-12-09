@@ -6,7 +6,8 @@ import logging
 import traceback
 from confluent_kafka import Consumer, KafkaError
 from run_stock_task import main_logic
-from error_log_manager import ErrorLogManager 
+from error_log_manager import ErrorLogManager
+import config
 
 # ==========================================
 # 1. Logging 配置
@@ -24,14 +25,12 @@ logger = logging.getLogger("StockWorker")
 # ==========================================
 # 2. 環境變數與設定
 # ==========================================
-BOOTSTRAP_SERVERS = os.getenv('KAFKA_BOOTSTRAP_SERVERS', '127.0.0.1:9092')
-DB_USER = os.getenv('DB_USER', 'root')
-DB_PW = os.getenv('DB_PASSWORD', 'Hammer49')
-DB_HOST = os.getenv('DB_HOST', '127.0.0.1') 
-DB_NAME = os.getenv('DB_NAME', 'stock_db')
+# 設定統一由 config.py 從環境變數讀取
+BOOTSTRAP_SERVERS = config.KAFKA_BOOTSTRAP_SERVERS
+logger.info(f"⚙️ 連線設定 | Kafka: {BOOTSTRAP_SERVERS} | MySQL: {config.DB_HOST}:{config.DB_PORT}/{config.DB_NAME}")
 
 # 初始化錯誤管理工具
-error_manager = ErrorLogManager(DB_HOST, DB_USER, DB_PW, DB_NAME)
+error_manager = ErrorLogManager(config.DB_HOST, config.DB_USER, config.DB_PASSWORD, config.DB_NAME, config.DB_PORT)
 
 current_group_id = f'stock-worker-{int(time.time())}'
 
@@ -89,7 +88,7 @@ try:
         try:
             start_time = time.time()
             # 呼叫業務邏輯
-            success, result = main_logic(date_str, DB_USER, DB_PW, DB_HOST, DB_NAME)
+            success, result = main_logic(date_str)
             duration = round(time.time() - start_time, 2)
             
             if success:

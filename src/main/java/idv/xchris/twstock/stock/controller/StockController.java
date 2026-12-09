@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+@CrossOrigin(origins = "http://localhost:4200") // 👈 允許你的 Angular 前端存取
 @RestController
 @RequestMapping("/api/stock")
 public class StockController {
@@ -29,7 +30,7 @@ public class StockController {
     }
 
     // 個股詳情：/api/v1/stocks/2330/detail?limit=5
-    @GetMapping("/{stockId}/detail")
+    @GetMapping("/detail/{stockId}")
     public ApiResponse<StockDetailResponseDto> getDetail(
             @PathVariable String stockId,
             @RequestParam(defaultValue = "5") int limit // 5 day as default
@@ -39,7 +40,7 @@ public class StockController {
     }
 
 
-    @GetMapping("/Quotes/{date}")
+    @GetMapping("/quotes/{date}")
     public ApiResponse<PageResult<StockQuoteWithInfoDto>> getQuotesByDate(
             @PathVariable String date,
             @RequestParam(defaultValue = "vol") String sort,
@@ -73,7 +74,7 @@ public class StockController {
     /**
      * 取得最近的交易日
      */
-    @GetMapping("LatestTradeDate")
+    @GetMapping("latestTradeDate")
     public ApiResponse<String> getLatestTradeDate(){
         String latestTradeDate = stockQueryService.getLatestTradeDate();
         return ApiResponse.success(latestTradeDate);

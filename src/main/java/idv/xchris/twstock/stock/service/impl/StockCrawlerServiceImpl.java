@@ -57,8 +57,14 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
     @Value("${stock.db.host}")
     private String dbHost;
 
+    @Value("${stock.db.port}")
+    private String dbPort;
+
     @Value("${stock.db.name}")
     private String dbName;
+
+    @Value("${spring.kafka.bootstrap-servers}")
+    private String kafkaBootstrapServers;
 
     private final Gson gson = new Gson(); // 初始化 Gson
 
@@ -114,17 +120,12 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
             command.add(pythonExe);
             command.add(dailyPriceScriptPath);
             command.add(dateStr);
-            command.add(dbUser);
-            command.add(dbPw);
-            command.add(dbHost);
-            command.add(dbName);
 
             if (command.contains(null)) {
                 throw new RuntimeException("發現參數中有 NULL 值，請檢查 application.properties！");
             }
 
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.redirectErrorStream(true);
+            ProcessBuilder pb = createPythonProcess(command);
 
             Process process = pb.start();
 
@@ -135,12 +136,12 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
                     if (!line.trim().isEmpty()) {
                         lastLine = line;
                     }
-                    log.info("Message From Python: ", line);
+                    log.info("Message From Python: {}", line);
                 }
             }
 
             int exitCode = process.waitFor();
-            log.info("Python executed，Exit Code: " , exitCode);
+            log.info("Python executed，Exit Code: {}", exitCode);
             
             // 定義 Gson 轉換的型別 (Map<String, Object>)
             Type mapType = new TypeToken<Map<String, Object>>(){}.getType();
@@ -168,17 +169,11 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
         List<String> command = new ArrayList<>();
         command.add(pythonExe);
         command.add(stockMasterScriptPath);
-        command.add(findmindToken); // 維持你的順序: sys.argv[1]
-        command.add(dbUser);        // sys.argv[2]
-        command.add(dbPw);          // sys.argv[3]
-        command.add(dbHost);        // sys.argv[4]
-        command.add(dbName);        // sys.argv[5]
 
         log.info("🚀 準備執行同步主檔腳本: {}", String.join(" ", command));
 
         try {
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.redirectErrorStream(true);
+            ProcessBuilder pb = createPythonProcess(command);
             Process process = pb.start();
 
             String lastLine = "";
@@ -225,19 +220,13 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
         Map<String, Object> finalResult = new HashMap<>();
         List<String> command = new ArrayList<>();
 
-        // 建立指令順序，須與你的 Python sys.argv 接收順序一致
         command.add(pythonExe);
         command.add(retrySchedulerPath);
-        command.add(dbHost);           // sys.argv[1]
-        command.add(dbUser);           // sys.argv[2]
-        command.add(dbPw);             // sys.argv[3]
-        command.add(dbName);           // sys.argv[4]
 
         log.info("🔄 啟動錯誤任務重發機制: {}", String.join(" ", command));
 
         try {
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.redirectErrorStream(true);
+            ProcessBuilder pb = createPythonProcess(command);
             Process process = pb.start();
 
             StringBuilder outputBuffer = new StringBuilder();
@@ -268,5 +257,23 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
             finalResult.put("message", "Java 異常: " + e.getMessage());
             return finalResult;
         }
+    }
+
+    /**
+     * 建立 Python 子程序，DB / Kafka / FinMind 設定透過環境變數傳入
+     * (由 crawler_service/config.py 讀取)，避免密碼出現在命令列參數與 log 中
+     */
+    private ProcessBuilder createPythonProcess(List<String> command) {
+        ProcessBuilder pb = new ProcessBuilder(command);
+        pb.redirectErrorStream(true);
+        Map<String, String> env = pb.environment();
+        env.put("DB_HOST", dbHost);
+        env.put("DB_PORT", dbPort);
+        env.put("DB_USER", dbUser);
+        env.put("DB_PASSWORD", dbPw);
+        env.put("DB_NAME", dbName);
+        env.put("KAFKA_BOOTSTRAP_SERVERS", kafkaBootstrapServers);
+        env.put("FINMIND_TOKEN", findmindToken);
+        return pb;
     }
 }

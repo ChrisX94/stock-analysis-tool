@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+@CrossOrigin(origins = "http://localhost:4200") // 👈 允許 Angular 前端 (爬蟲與排程管理頁) 存取
 @Slf4j
 @RestController
 @RequestMapping("/api/crawler")
@@ -33,9 +34,8 @@ public class StockCrawlerController {
     /**
      * 單日更新：確保發送成功
      */
-    @PostMapping("/update")
-    public ApiResponse<Map<String,Object>> updateOneDay(@RequestBody Map<String, String> params) {
-        String date = params.get("date");
+    @GetMapping("/update/{date}")
+    public ApiResponse<Map<String,Object>> updateOneDate( @PathVariable String date) {
         try {
             Map<String,Object> msg = stockCrawlerService.executeCrawl(date);
             // 檢查 Service 回傳的 status
@@ -96,7 +96,7 @@ public class StockCrawlerController {
         return dates;
     }
 
-    @PostMapping("/sync-master")
+    @GetMapping("/sync-master")
     public ApiResponse<Map<String, Object>> syncStockMaster() {
         Map<String, Object> result = stockCrawlerService.executeSyncMaster();
         return ApiResponse.success(result);

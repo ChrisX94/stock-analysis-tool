@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+@CrossOrigin(origins = "http://localhost:4200") // 👈 允許你的 Angular 前端存取
 @RestController
 @RequestMapping("/api/stockAnalysis")
 public class StockAnalysisController {
@@ -61,7 +62,7 @@ public class StockAnalysisController {
         return ApiResponse.success(data);
     }
 
-    @PostMapping("/search")
+    @PostMapping("/searchRRS")
     public ApiResponse<PageResult<StockRightSideStrategyResponseDto>> search(
             @RequestBody StockRightSideStrategyRequestDto params
             ){

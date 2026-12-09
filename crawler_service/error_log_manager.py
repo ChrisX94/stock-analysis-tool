@@ -3,9 +3,10 @@ import traceback
 import socket
 
 class ErrorLogManager:
-    def __init__(self, host, user, password, db):
+    def __init__(self, host, user, password, db, port=3306):
         self.config = {
             'host': host,
+            'port': int(port),
             'user': user,
             'password': password,
             'database': db,

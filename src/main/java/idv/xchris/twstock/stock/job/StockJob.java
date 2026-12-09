@@ -104,7 +104,7 @@ public class StockJob {
         }
     }
 
-    @Scheduled(cron = "0 30 * * * MON-FRI")
+    @Scheduled(cron = "0 0/5 * * * MON-FRI")
     public void refreshLatestTradeDateCache() {
         log.info("Job refreshLatestTradeDateCache Executed");
         stockQueryService.refreshLatestTradeDateCache();

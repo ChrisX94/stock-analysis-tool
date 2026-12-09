@@ -1,16 +1,10 @@
 from confluent_kafka import Producer
 from error_log_manager import ErrorLogManager
-import json
-import sys
+import config
 
-DB_HOST = sys.argv[1]
-DB_USER = sys.argv[2]
-DB_PW   = sys.argv[3]
-DB_NAME = sys.argv[4]
-# BOOTSTRAP_SERVERS = sys.argv[5]
-BOOTSTRAP_SERVERS = '127.0.0.1:9092'
-db_err_manager = ErrorLogManager(DB_HOST, DB_USER, DB_PW, DB_NAME)
-producer = Producer({'bootstrap.servers': BOOTSTRAP_SERVERS})
+# 設定統一由 config.py 從環境變數讀取 (Java 呼叫時會透過環境變數傳入)
+db_err_manager = ErrorLogManager(config.DB_HOST, config.DB_USER, config.DB_PASSWORD, config.DB_NAME, config.DB_PORT)
+producer = Producer({'bootstrap.servers': config.KAFKA_BOOTSTRAP_SERVERS})
 
 def retry_failed_tasks():
     failed_tasks = db_err_manager.get_failed_tasks("price_fetch")
