@@ -37,6 +37,20 @@ public class StockDailyQuoteDaoImpl implements StockDailyQuoteDao {
     }
 
     /**
+     * 截至 endDate（含）的近 limit 筆 K 線，新 → 舊
+     * AI 分析過去某一天時使用，避免拿到「最新」行情而不是該日行情
+     */
+    @Override
+    public List<StockDailyQuote> getHistoryQuotes(String stockId, String endDate, Integer limit) {
+        String sql = "SELECT * FROM stock_daily_quotes WHERE stock_id = ? AND trade_date <= ? " +
+                "ORDER BY trade_date DESC LIMIT ?";
+
+        return jdbcTemplate.query(sql,
+                new BeanPropertyRowMapper<>(StockDailyQuote.class),
+                stockId, endDate, limit);
+    }
+
+    /**
      * 取得特定日期所有股票的行情 (例如：查看今天的漲跌幅排行榜)
      */
     @Override

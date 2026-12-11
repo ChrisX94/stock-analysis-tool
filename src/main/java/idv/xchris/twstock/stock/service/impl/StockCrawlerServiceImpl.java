@@ -45,6 +45,9 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
     @Value("${stock.master.retry_scheduler.path}")
     private String retrySchedulerPath;
 
+    @Value("${stock.indicator.script.path}")
+    private String indicatorScriptPath;
+
     @Value("${findmind.token}")
     private String findmindToken;
 
@@ -263,6 +266,66 @@ public class StockCrawlerServiceImpl implements StockCrawlerService {
      * 建立 Python 子程序，DB / Kafka / FinMind 設定透過環境變數傳入
      * (由 crawler_service/config.py 讀取)，避免密碼出現在命令列參數與 log 中
      */
+    /**
+     * 執行 crawler_service/calc_indicators.py：計算 RSI / KD / MACD 並寫入 stock_daily_indicators
+     * 腳本最後一行輸出 JSON：{"status": "success|skip|error", "message": ..., "rows": ..., "affected": ...}
+     *
+     * @param fromDate yyyyMMdd
+     * @param toDate   yyyyMMdd（單日時與 fromDate 相同）
+     */
+    @Override
+    public Map<String, Object> executeIndicatorCalc(String fromDate, String toDate) {
+        Map<String, Object> finalResult = new HashMap<>();
+        List<String> command = new ArrayList<>();
+        command.add(pythonExe);
+        command.add(indicatorScriptPath);
+        command.add(fromDate);
+        command.add(toDate);
+
+        log.info("🚀 準備執行指標計算腳本: {}", String.join(" ", command));
+
+        try {
+            ProcessBuilder pb = createPythonProcess(command);
+            Process process = pb.start();
+
+            String lastLine = "";
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), "UTF-8"))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    log.info("[Indicator Script Log]: {}", line);
+                    if (!line.trim().isEmpty()) {
+                        lastLine = line;
+                    }
+                }
+            }
+
+            // 回補整年約 10 秒；設 10 分鐘上限避免卡住排程執行緒
+            if (!process.waitFor(10, TimeUnit.MINUTES)) {
+                process.destroyForcibly();
+                finalResult.put("status", "error");
+                finalResult.put("message", "指標計算逾時（超過 10 分鐘）");
+                return finalResult;
+            }
+            log.info("🏁 指標計算腳本結束，Exit Code: {}", process.exitValue());
+
+            // 腳本在失敗時也會輸出 JSON（exit code 1），所以不論 exit code 都先嘗試解析
+            String jsonOutput = lastLine.trim();
+            if (jsonOutput.startsWith("{") && jsonOutput.endsWith("}")) {
+                Type mapType = new TypeToken<Map<String, Object>>(){}.getType();
+                return gson.fromJson(jsonOutput, mapType);
+            }
+            finalResult.put("status", "error");
+            finalResult.put("message", "格式錯誤: " + jsonOutput);
+            return finalResult;
+
+        } catch (Exception e) {
+            log.error("❌ Java 呼叫指標計算腳本發生異常: {}", e.getMessage());
+            finalResult.put("status", "error");
+            finalResult.put("message", "Java 異常: " + e.getMessage());
+            return finalResult;
+        }
+    }
+
     private ProcessBuilder createPythonProcess(List<String> command) {
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.redirectErrorStream(true);

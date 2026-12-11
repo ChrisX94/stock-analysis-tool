@@ -46,6 +46,8 @@ public class AdsDailyStockAnalysisDaoImpl implements AdsDailyStockAnalysisDao {
         sql.append("    FROM stock_daily_quotes q ");
         sql.append("    INNER JOIN stock_master m ON q.stock_id = m.stock_id ");
         sql.append("    WHERE m.category NOT IN ('ETF', '受益證券', 'ETN') ");
+        // 只取近 20 個日曆日：LAG 只需要前一交易日，不必掃全部歷史（20 天足以涵蓋春節長假）
+        sql.append("      AND q.trade_date BETWEEN DATE_SUB(?, INTERVAL 20 DAY) AND ? ");
         sql.append("), ");
 
         // 3. CalculatedMetrics: 計算層 (計算漲跌幅、震幅與前日成交量)
@@ -116,8 +118,9 @@ public class AdsDailyStockAnalysisDaoImpl implements AdsDailyStockAnalysisDao {
         sql.append("  ) ");
         sql.append("ORDER BY close_price DESC ");
         // 執行
-        int rows = jdbcTemplate.update(sql.toString(), targetDate);
-        log.info("[ETL Process] 日期: ", targetDate ," 分析完成，寫入實體表筆數: ",rows);
+        // 參數依序：BaseSource 範圍起、BaseSource 範圍迄、最終 WHERE trade_date
+        int rows = jdbcTemplate.update(sql.toString(), targetDate, targetDate, targetDate);
+        log.info("[ETL Process] 日期: {} 分析完成，寫入實體表筆數: {}", targetDate, rows);
         return rows;
     }
 
@@ -167,5 +170,22 @@ public class AdsDailyStockAnalysisDaoImpl implements AdsDailyStockAnalysisDao {
         String sql = "SELECT COUNT(*) FROM stock_daily_quotes WHERE trade_date = ? LIMIT 1";
         Integer count = jdbcTemplate.queryForObject(sql, Integer.class, targetDate);
         return count != null && count > 0;
+    }
+
+    /**
+     * 近 days 個日曆日內出現過的訊號，新 → 舊
+     * trade_date < endDate（不含當天）：當天的訊號已放在 AI context 的 signal 欄位，避免重複
+     */
+    @Override
+    public List<String> findSignalHistory(String stockId, String endDate, int days) {
+        String sql = "SELECT trade_date, signal_type FROM ads_daily_stock_analysis " +
+                     "WHERE stock_id = ? AND trade_date < ? " +
+                     "AND trade_date >= DATE_SUB(?, INTERVAL ? DAY) " +
+                     "AND signal_type IS NOT NULL " +
+                     "ORDER BY trade_date DESC";
+        return jdbcTemplate.query(sql,
+                (rs, i) -> rs.getDate("trade_date").toLocalDate().toString().substring(5)
+                           + " " + rs.getString("signal_type"),
+                stockId, endDate, endDate, days);
     }
 }

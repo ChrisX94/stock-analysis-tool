@@ -7,11 +7,12 @@ from sqlalchemy.exc import OperationalError
 from data_arrange import DataArrangement as da
 from get_data_from_twse import GetStockDataFromTWSE
 from get_data_from_twse.SaveDataToDB import SaveDataToDB
+import config
 
 # 取得與 worker.py 同一個 logger 名稱，這樣設定會同步
 logger = logging.getLogger("StockWorker")
 
-def main_logic(date_str, db_user, db_pw, db_host, db_name):
+def main_logic(date_str):
     """
     核心爬蟲邏輯：包含資料抓取、整理、與資料庫重試機制
     """
@@ -56,7 +57,8 @@ def main_logic(date_str, db_user, db_pw, db_host, db_name):
             for i in range(max_retries):
                 try:
                     logger.info(f"💾 [Step 3] 正在寫入資料庫 (嘗試 {i+1}/{max_retries})...")
-                    SaveDataToDB.save_to_db(df, date_str, db_user, db_pw, db_host, db_name)
+                    SaveDataToDB.save_to_db(df, date_str, config.DB_USER, config.DB_PASSWORD,
+                                            config.DB_HOST, config.DB_NAME, config.DB_PORT)
                     break 
                 except OperationalError as e:
                     if i < max_retries - 1:
@@ -89,10 +91,11 @@ if __name__ == "__main__":
     # 若直接執行此檔案 (非透過 Kafka)，仍保留基本 Log 輸出
     logging.basicConfig(level=logging.INFO)
     
-    if len(sys.argv) < 6:
-        print(json.dumps({"status": "error", "message": "Missing args"}))
+    # 只需傳入日期，DB 連線設定由環境變數提供
+    if len(sys.argv) < 2:
+        print(json.dumps({"status": "error", "message": "Missing args: date"}))
         sys.exit(1)
-    
-    success, res = main_logic(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+
+    success, res = main_logic(sys.argv[1])
     print(json.dumps(res))
     sys.exit(0 if success else 1)

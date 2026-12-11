@@ -2,6 +2,7 @@ package idv.xchris.twstock.stock.job;
 
 import idv.xchris.twstock.stock.service.AdsDailyStockAnalysisService;
 import idv.xchris.twstock.stock.service.StockCrawlerService;
+import idv.xchris.twstock.stock.service.StockIndicatorService;
 import idv.xchris.twstock.stock.service.StockQueryService;
 import idv.xchris.twstock.user.model.User;
 import idv.xchris.twstock.user.service.UserService;
@@ -31,6 +32,8 @@ public class StockJob {
     private AdsDailyStockAnalysisService stockAnalysisService;
     @Autowired
     private StockQueryService stockQueryService;
+    @Autowired
+    private StockIndicatorService stockIndicatorService;
     @Autowired
     private TelegramNotifyApp telegramNotifyApp;
     @Autowired
@@ -83,6 +86,23 @@ public class StockJob {
                         "訊息：[%s]",
                 status, targetDate, count, message);
         sendTelMsg(msg);
+    }
+
+    /**
+     * 全市場技術指標（MA / RSI / KD / MACD → stock_daily_indicators）
+     * 排在右側策略分析 (16:15) 之後；休市日 / 尚未爬取會自動 skip
+     */
+    @Scheduled(cron = "0 20 16 * * MON-FRI")
+    public void syncStockIndicators() {
+        String today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        Map<String, Object> result = stockIndicatorService.calculateDaily(today);
+        String status = String.valueOf(result.get("status"));
+        String message = String.valueOf(result.get("message"));
+        log.info("syncStockIndicators Executed Status:[{}], Date:[{}], message:[{}]", status, today, message);
+        // 只在非成功時通知，避免每天多一則訊息
+        if (!"success".equals(status) && !"skip".equals(status)) {
+            sendTelMsg(String.format("技術指標計算報告\n狀態：[%s]\n日期：[%s]\n訊息：[%s]", status, today, message));
+        }
     }
 
     @Scheduled(cron = "0 30 16 * * MON-FRI")

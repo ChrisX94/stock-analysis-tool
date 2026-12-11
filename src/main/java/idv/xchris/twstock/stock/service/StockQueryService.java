@@ -10,6 +10,8 @@ import java.util.List;
 
 public interface StockQueryService {
     StockDetailResponseDto getStockFullDetail(String stockId, Integer limit);
+    /** 截至 endDate（含，yyyyMMdd）的基本資料 + 近 limit 筆行情；分析過去某一天時使用 */
+    StockDetailResponseDto getStockFullDetail(String stockId, String endDate, Integer limit);
     PageResult<StockMaster> allTWSEStockList(Integer page , Integer size);
     PageResult<StockQuoteWithInfoDto> getMarketQuoteByDate(String date, String sort, String dir, Integer page, Integer size);
     PageResult<StockQuoteWithInfoDto> getMarketQuoteByDateWithCache(String date, String sort, String dir, Integer page, Integer size);

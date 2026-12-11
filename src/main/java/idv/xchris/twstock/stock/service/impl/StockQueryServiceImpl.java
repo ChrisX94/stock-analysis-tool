@@ -43,10 +43,23 @@ public class StockQueryServiceImpl implements StockQueryService {
     @Override
     @Cacheable(value = "stockDetail", key = "#stockId + '_' + #limit")
     public StockDetailResponseDto getStockFullDetail(String stockId, Integer limit) {
-        // 1. 透過 JPA 取得基本資料 (StockMaster)
-        StockMaster info = masterRepository.findById(stockId).orElse(null);
-        // 2. 透過 JDBC DAO 取得行情資料 (StockDailyQuote)
-        List<StockDailyQuote> history = quoteDAO.getHistoryQuotes(stockId, limit);
+        // 透過 JDBC DAO 取得最近行情資料 (StockDailyQuote)
+        return toDetail(stockId, quoteDAO.getHistoryQuotes(stockId, limit));
+    }
+
+    /**
+     * 截至 endDate 的基本資料 + 行情（AI 分析過去某日時使用）
+     */
+    @Override
+    @Cacheable(value = "stockDetail", key = "#stockId + '_' + #endDate + '_' + #limit")
+    public StockDetailResponseDto getStockFullDetail(String stockId, String endDate, Integer limit) {
+        return toDetail(stockId, quoteDAO.getHistoryQuotes(stockId, endDate, limit));
+    }
+
+    private StockDetailResponseDto toDetail(String stockId, List<StockDailyQuote> history) {
+        // 透過 JPA 取得基本資料 (StockMaster)；查不到時給明確訊息（原本 orElse(null) 會造成 NPE）
+        StockMaster info = masterRepository.findById(stockId)
+                .orElseThrow(() -> new IllegalArgumentException("查無股票代號：" + stockId));
         StockDetailResponseDto dto = new StockDetailResponseDto();
         dto.setStockId(info.getStockId());
         dto.setStockName(info.getStockName());

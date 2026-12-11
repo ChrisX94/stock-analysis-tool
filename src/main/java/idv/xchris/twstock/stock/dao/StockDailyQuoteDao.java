@@ -10,6 +10,8 @@ import java.util.List;
 
 public interface StockDailyQuoteDao {
     List<StockDailyQuote> getHistoryQuotes(String stockId, Integer limit);
+    /** 截至 endDate（含）的近 limit 筆行情，新 → 舊；分析過去某一天時使用 */
+    List<StockDailyQuote> getHistoryQuotes(String stockId, String endDate, Integer limit);
 
     long countQuotesByDate(String date);
 

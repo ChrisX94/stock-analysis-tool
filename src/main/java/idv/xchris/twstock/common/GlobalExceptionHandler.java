@@ -1,5 +1,6 @@
 package idv.xchris.twstock.common;
 
+import idv.xchris.twstock.ai.client.LlmServiceException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -27,6 +28,33 @@ public class GlobalExceptionHandler {
         return ApiResponse.<Object>builder()
                 .status(400) // 參數錯誤通常用 400
                 .message("請求參數有誤：" + errorMessage)
+                .timestamp(System.currentTimeMillis())
+                .build();
+    }
+
+    /**
+     * LLM 呼叫失敗（Ollama 沒開、逾時、雲端 4xx/5xx、provider 未啟用）→ 503
+     * Spring 會選最精確的例外處理器，所以優先於下方的 RuntimeException
+     */
+    @ExceptionHandler(LlmServiceException.class)
+    public ApiResponse<Object> handleLlmServiceException(LlmServiceException e) {
+        log.warn(">>> LLM 呼叫失敗: {}", e.getMessage());
+        return ApiResponse.<Object>builder()
+                .status(503)
+                .message("AI 分析服務暫時無法使用：" + e.getMessage())
+                .timestamp(System.currentTimeMillis())
+                .build();
+    }
+
+    /**
+     * 請求參數不合法（查無股票代號、日期格式錯誤、未知的 prompt key、prompt 內容空白…）→ 400
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ApiResponse<Object> handleIllegalArgumentException(IllegalArgumentException e) {
+        log.warn(">>> 請求參數有誤: {}", e.getMessage());
+        return ApiResponse.<Object>builder()
+                .status(400)
+                .message(e.getMessage())
                 .timestamp(System.currentTimeMillis())
                 .build();
     }
